@@ -1,0 +1,70 @@
+# --- Build-Ausgaben ---
+[Bb]in/
+[Oo]bj/
+[Bb]uild/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+out/
+dist/
+target/
+
+# --- Kompilate / Binärdateien ---
+*.o
+*.obj
+*.exe
+*.dll
+*.lib
+*.a
+*.so
+*.pdb
+*.ilk
+*.class
+*.jar
+*.pyc
+__pycache__/
+
+# --- Visual Studio ---
+.vs/
+*.user
+*.suo
+*.vcxproj.user
+*.sdf
+*.opendb
+*.VC.db
+*.ipch
+*.tlog
+*.log
+*.cache
+_ReSharper*/
+
+# --- Andere IDEs ---
+.vscode/
+.idea/
+*.iml
+*.code-workspace
+.settings/
+.classpath
+.project
+*.pro.user
+CMakeFiles/
+CMakeCache.txt
+
+# --- Abhängigkeiten ---
+node_modules/
+packages/
+venv/
+.venv/
+
+# --- Betriebssystem ---
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# --- Temporäres / Geheimnisse ---
+*.tmp
+*.bak
+*.swp
+~$*
+.env

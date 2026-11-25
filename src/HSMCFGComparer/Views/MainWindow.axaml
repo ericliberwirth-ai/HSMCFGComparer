@@ -1,0 +1,124 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:HSMCFGComparer.ViewModels"
+        xmlns:views="using:HSMCFGComparer.Views"
+        x:Class="HSMCFGComparer.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="HSMCFGComparer"
+        Width="1400" Height="850"
+        MinWidth="1200" MinHeight="700"
+        WindowStartupLocation="CenterScreen">
+
+    <!-- Keyboard shortcuts (registered on the window so they work without opening the menu) -->
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+N" Command="{Binding NewProjectCommand}" />
+        <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenProjectCommand}" />
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveProjectCommand}" />
+    </Window.KeyBindings>
+
+    <Window.Styles>
+        <!-- Common look of the area frames -->
+        <Style Selector="Border.area">
+            <Setter Property="BorderBrush" Value="#C8C8C8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="White" />
+        </Style>
+        <Style Selector="TextBlock.areaTitle">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="10,8" />
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="Foreground" Value="#707070" />
+            <Setter Property="Margin" Value="10,0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </Window.Styles>
+
+    <!-- Layout according to Mockup.png: menu / main area / status bar -->
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <!-- (1) Menu bar with project name -->
+        <DockPanel Grid.Row="0" Background="#F3F3F3">
+            <Menu DockPanel.Dock="Left" VerticalAlignment="Center">
+                <MenuItem Header="_Datei">
+                    <MenuItem Header="Neues Projekt" Command="{Binding NewProjectCommand}"
+                              InputGesture="Ctrl+N" />
+                    <MenuItem Header="Projekt öffnen…" Command="{Binding OpenProjectCommand}"
+                              InputGesture="Ctrl+O" />
+                    <MenuItem Header="Projekt speichern" Command="{Binding SaveProjectCommand}"
+                              InputGesture="Ctrl+S" />
+                    <MenuItem Header="Projekt speichern unter…" Command="{Binding SaveProjectAsCommand}" />
+                    <Separator />
+                    <MenuItem Header="C-Datei öffnen…" Command="{Binding OpenCFileCommand}" />
+                    <MenuItem Header="PAP öffnen…" Command="{Binding OpenFlowChartCommand}" />
+                    <Separator />
+                    <MenuItem Header="Beenden" Click="OnExitClick" />
+                </MenuItem>
+                <MenuItem Header="_Bearbeiten" />
+                <MenuItem Header="_Ansicht" />
+                <MenuItem Header="_Hilfe" />
+                <MenuItem Header="_Parameter" />
+            </Menu>
+            <Border BorderBrush="#808080" BorderThickness="1"
+                    Padding="8,2" Margin="8,4"
+                    HorizontalAlignment="Left" VerticalAlignment="Center">
+                <TextBlock Text="{Binding ProjectTitle}" FontFamily="Consolas,Courier New,monospace" />
+            </Border>
+        </DockPanel>
+
+        <!-- Main area: left block (explorer, code editor, result) | PAP editor -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,4,*">
+
+            <!-- Left block: explorer + code editor on top, result spanning below both -->
+            <Grid Grid.Column="0" RowDefinitions="3*,4,2*">
+
+                <Grid Grid.Row="0" ColumnDefinitions="260,4,*">
+
+                    <!-- (2) Explorer -->
+                    <Border Grid.Column="0" Classes="area">
+                        <views:ExplorerView DataContext="{Binding Explorer}" />
+                    </Border>
+
+                    <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#E0E0E0" />
+
+                    <!-- (3) Code editor -->
+                    <Border Grid.Column="2" Classes="area">
+                        <views:CodeEditorView DataContext="{Binding CodeEditor}" />
+                    </Border>
+                </Grid>
+
+                <GridSplitter Grid.Row="1" ResizeDirection="Rows" Background="#E0E0E0" />
+
+                <!-- (5) Result -->
+                <Border Grid.Row="2" Classes="area">
+                    <StackPanel>
+                        <TextBlock Classes="areaTitle" Text="Ergebnis" />
+                        <TextBlock Classes="hint"
+                                   Text="Noch kein Vergleich durchgeführt. Klicken Sie auf ‚Vergleich starten‘." />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#E0E0E0" />
+
+            <!-- (4) PAP editor -->
+            <Border Grid.Column="2" Classes="area">
+                <!-- Drawing area follows in phase 3 (PapEditorView) -->
+                <StackPanel>
+                    <TextBlock Classes="areaTitle" Text="{Binding PapEditor.HeaderText}" />
+                    <TextBlock Classes="hint" Text="{Binding PapEditor.SummaryText}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- (6) Status bar and (7) compare button -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Background="#E6E6E6">
+            <TextBlock Grid.Column="0" Text="{Binding StatusText}"
+                       VerticalAlignment="Center" Margin="12,0" />
+            <!-- Command, F5 and tooltip follow in phase 5 -->
+            <Button Grid.Column="1" Classes="accent" Margin="6"
+                    Padding="16,6" IsEnabled="False"
+                    Content="▶ Vergleich starten" />
+        </Grid>
+    </Grid>
+</Window>

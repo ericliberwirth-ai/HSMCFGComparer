@@ -1,0 +1,267 @@
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using HSMCFGComparer.Models;
+using HSMCFGComparer.Services;
+
+namespace HSMCFGComparer.ViewModels;
+
+/// <summary>
+/// View model of the main window. Coordinates the project (open, save) and the sub view models.
+/// </summary>
+public partial class MainWindowViewModel : ObservableObject
+{
+    private readonly IFileService _fileService;
+    private readonly IDrawioSerializer _serializer;
+    private readonly IDialogService _dialogs;
+
+    /// <summary>Path of the project file, or null for a new, unsaved project.</summary>
+    private string? _projectFilePath;
+
+    /// <summary>True if a different C file or flow chart was assigned to the project since the last save.</summary>
+    private bool _projectChanged;
+
+    public MainWindowViewModel(IFileService fileService, IDrawioSerializer serializer, IDialogService dialogs)
+    {
+        _fileService = fileService;
+        _serializer = serializer;
+        _dialogs = dialogs;
+
+        Explorer = new ExplorerViewModel(fileService);
+        CodeEditor = new CodeEditorViewModel();
+        PapEditor = new PapEditorViewModel();
+
+        Explorer.OpenRequested += async (_, path) => await OpenFileAsync(path);
+        CodeEditor.PropertyChanged += OnEditorPropertyChanged;
+        PapEditor.PropertyChanged += OnEditorPropertyChanged;
+    }
+
+    public ExplorerViewModel Explorer { get; }
+    public CodeEditorViewModel CodeEditor { get; }
+    public PapEditorViewModel PapEditor { get; }
+
+    /// <summary>System status shown on the left of the status bar.</summary>
+    [ObservableProperty]
+    private string _statusText = "Bereit";
+
+    public bool IsModified => _projectChanged || CodeEditor.IsModified || PapEditor.IsModified;
+
+    /// <summary>Text shown next to the menu, e.g. "Projekt: P1.proj*".</summary>
+    public string ProjectTitle =>
+        "Projekt: " + (_projectFilePath is null ? "unbenannt" : Path.GetFileName(_projectFilePath)) + (IsModified ? "*" : "");
+
+    [RelayCommand]
+    private void NewProject()
+    {
+        _projectFilePath = null;
+        _projectChanged = false;
+        CodeEditor.New();
+        PapEditor.New();
+        UpdateProjectState();
+    }
+
+    [RelayCommand]
+    private async Task OpenProjectAsync()
+    {
+        string? path = await _dialogs.OpenFileAsync("Projekt öffnen", "Projektdateien", "*.proj");
+        if (path is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // Load everything first, so that a failure leaves the current state unchanged.
+            Project project = _fileService.LoadProject(path);
+            string folder = Path.GetDirectoryName(path)!;
+            string? cPath = ResolvePath(folder, project.CFile);
+            string? flowChartPath = ResolvePath(folder, project.FlowChartFile);
+            string cText = cPath is null ? "" : _fileService.ReadText(cPath);
+            FlowChart flowChart = flowChartPath is null ? new FlowChart() : ReadFlowChart(flowChartPath);
+
+            _projectFilePath = path;
+            _projectChanged = false;
+            if (cPath is null) CodeEditor.New(); else CodeEditor.Load(cPath, cText);
+            if (flowChartPath is null) PapEditor.New(); else PapEditor.Load(flowChartPath, flowChart);
+            UpdateProjectState();
+        }
+        catch (Exception ex)
+        {
+            await _dialogs.ShowErrorAsync("Das Projekt konnte nicht geöffnet werden.\n\n" + DescribeError(ex));
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveProjectAsync()
+    {
+        if (_projectFilePath is null)
+        {
+            await SaveProjectAsAsync();
+        }
+        else
+        {
+            await SaveProjectToAsync(_projectFilePath);
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveProjectAsAsync()
+    {
+        string suggestedName = _projectFilePath is null ? "Projekt.proj" : Path.GetFileName(_projectFilePath);
+        string? path = await _dialogs.SaveFileAsync("Projekt speichern unter", "Projektdateien", "proj", suggestedName);
+        if (path is not null)
+        {
+            await SaveProjectToAsync(path);
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenCFileAsync()
+    {
+        string? path = await _dialogs.OpenFileAsync("C-Datei öffnen", "C-Dateien", "*.c");
+        if (path is not null)
+        {
+            await OpenFileAsync(path);
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenFlowChartAsync()
+    {
+        string? path = await _dialogs.OpenFileAsync("PAP öffnen", "PAP-Dateien", "*.drawio", "*.xml");
+        if (path is not null)
+        {
+            await OpenFileAsync(path);
+        }
+    }
+
+    /// <summary>
+    /// Opens a C file or a flow chart file (decided by the extension) and makes it the active file of the project.
+    /// </summary>
+    private async Task OpenFileAsync(string path)
+    {
+        bool isCFile = string.Equals(Path.GetExtension(path), ".c", StringComparison.OrdinalIgnoreCase);
+        string? currentPath = isCFile ? CodeEditor.FilePath : PapEditor.FilePath;
+        if (currentPath is not null && string.Equals(Path.GetFullPath(currentPath), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
+        {
+            return; // already open
+        }
+
+        try
+        {
+            if (isCFile)
+            {
+                CodeEditor.Load(path, _fileService.ReadText(path));
+            }
+            else
+            {
+                PapEditor.Load(path, ReadFlowChart(path));
+            }
+            _projectChanged = true;
+            UpdateProjectState();
+        }
+        catch (Exception ex)
+        {
+            await _dialogs.ShowErrorAsync($"Die Datei „{Path.GetFileName(path)}“ konnte nicht geöffnet werden.\n\n" + DescribeError(ex));
+        }
+    }
+
+    /// <summary>
+    /// Saves the project file, the C file and the flow chart. New files are named after the project
+    /// (&lt;Name&gt;.c, &lt;Name&gt;.drawio); a flow chart loaded as *.xml is saved as *.drawio.
+    /// </summary>
+    private async Task SaveProjectToAsync(string projectPath)
+    {
+        string folder = Path.GetDirectoryName(projectPath)!;
+        string name = Path.GetFileNameWithoutExtension(projectPath);
+
+        string cPath = CodeEditor.FilePath ?? Path.Combine(folder, name + ".c");
+        string flowChartPath = PapEditor.FilePath is null
+            ? Path.Combine(folder, name + ".drawio")
+            : Path.ChangeExtension(PapEditor.FilePath, ".drawio");
+        bool cIsNewFile = CodeEditor.FilePath is null;
+        bool flowChartIsNewFile = !string.Equals(flowChartPath, PapEditor.FilePath, StringComparison.OrdinalIgnoreCase);
+
+        if (cIsNewFile && !await ConfirmOverwriteAsync(cPath))
+        {
+            return;
+        }
+        if (flowChartIsNewFile && !await ConfirmOverwriteAsync(flowChartPath))
+        {
+            return;
+        }
+
+        try
+        {
+            if (cIsNewFile || CodeEditor.IsModified)
+            {
+                _fileService.WriteText(cPath, CodeEditor.Text);
+            }
+            if (flowChartIsNewFile || PapEditor.IsModified)
+            {
+                _fileService.WriteText(flowChartPath, _serializer.Write(PapEditor.FlowChart));
+            }
+            _fileService.SaveProject(projectPath, new Project
+            {
+                CFile = Path.GetRelativePath(folder, cPath),
+                FlowChartFile = Path.GetRelativePath(folder, flowChartPath)
+            });
+        }
+        catch (Exception ex)
+        {
+            await _dialogs.ShowErrorAsync("Das Projekt konnte nicht gespeichert werden.\n\n" + DescribeError(ex));
+            return;
+        }
+
+        CodeEditor.MarkSaved(cPath);
+        PapEditor.MarkSaved(flowChartPath);
+        _projectFilePath = projectPath;
+        _projectChanged = false;
+        UpdateProjectState();
+    }
+
+    private async Task<bool> ConfirmOverwriteAsync(string path)
+    {
+        if (!_fileService.Exists(path))
+        {
+            return true;
+        }
+        return await _dialogs.ConfirmAsync("Datei überschreiben?",
+            $"Die Datei „{Path.GetFileName(path)}“ existiert bereits. Soll sie überschrieben werden?");
+    }
+
+    private FlowChart ReadFlowChart(string path) => _serializer.Read(_fileService.ReadText(path));
+
+    private static string? ResolvePath(string folder, string? relativePath) =>
+        string.IsNullOrWhiteSpace(relativePath) ? null : Path.GetFullPath(Path.Combine(folder, relativePath));
+
+    /// <summary>Turns an exception into an understandable German text for the error dialog.</summary>
+    private static string DescribeError(Exception ex) => ex switch
+    {
+        FileNotFoundException fileNotFound => $"Die Datei „{fileNotFound.FileName}“ wurde nicht gefunden.",
+        DirectoryNotFoundException => "Der Ordner wurde nicht gefunden.",
+        UnauthorizedAccessException => "Keine Berechtigung für den Dateizugriff.",
+        System.Xml.XmlException xml => $"Die Datei ist keine gültige XML-Datei ({xml.Message}).",
+        _ => ex.Message
+    };
+
+    /// <summary>Refreshes explorer and title after the project or its files changed.</summary>
+    private void UpdateProjectState()
+    {
+        Explorer.Refresh(
+            _projectFilePath is null ? null : Path.GetDirectoryName(_projectFilePath),
+            CodeEditor.FilePath,
+            PapEditor.FilePath);
+        OnPropertyChanged(nameof(IsModified));
+        OnPropertyChanged(nameof(ProjectTitle));
+    }
+
+    private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CodeEditorViewModel.IsModified))
+        {
+            OnPropertyChanged(nameof(IsModified));
+            OnPropertyChanged(nameof(ProjectTitle));
+        }
+    }
+}

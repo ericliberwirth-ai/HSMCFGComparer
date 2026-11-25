@@ -1,0 +1,19 @@
+namespace HSMCFGComparer.Services;
+
+/// <summary>
+/// Shows file pickers and message dialogs, so that view models do not depend on windows.
+/// </summary>
+public interface IDialogService
+{
+    /// <summary>Shows an "open file" dialog. Returns the selected path or null if cancelled.</summary>
+    Task<string?> OpenFileAsync(string title, string filterName, params string[] patterns);
+
+    /// <summary>Shows a "save file" dialog. Returns the selected path or null if cancelled.</summary>
+    Task<string?> SaveFileAsync(string title, string filterName, string extension, string? suggestedFileName);
+
+    /// <summary>Shows an error message with an "OK" button.</summary>
+    Task ShowErrorAsync(string message);
+
+    /// <summary>Shows a yes/no question. Returns true for "Ja".</summary>
+    Task<bool> ConfirmAsync(string title, string message);
+}
