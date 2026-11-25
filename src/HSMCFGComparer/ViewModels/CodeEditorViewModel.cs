@@ -29,6 +29,17 @@ public partial class CodeEditorViewModel : ObservableObject
     public string HeaderText =>
         (FilePath is null ? "unbenannt.c" : Path.GetFileName(FilePath)) + (IsModified ? "*" : "");
 
+    /// <summary>Undoes the last change in the code editor (AvaloniaEdit's own undo stack).</summary>
+    public void Undo()
+    {
+        if (Document.UndoStack.CanUndo) Document.UndoStack.Undo();
+    }
+
+    public void Redo()
+    {
+        if (Document.UndoStack.CanRedo) Document.UndoStack.Redo();
+    }
+
     /// <summary>Clears the editor for a new, unsaved C file.</summary>
     public void New() => SetContent(null, "");
 

@@ -11,6 +11,18 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        // Remember which editor had the focus last, so that undo/redo act on it.
+        CodeEditorArea.GotFocus += (_, _) => SetActiveArea(EditorArea.CodeEditor);
+        PapEditorArea.GotFocus += (_, _) => SetActiveArea(EditorArea.PapEditor);
+    }
+
+    private void SetActiveArea(EditorArea area)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.ActiveArea = area;
+        }
     }
 
     /// <summary>True once the user has confirmed closing (prevents asking twice).</summary>

@@ -81,12 +81,12 @@
             </Button>
         </StackPanel>
 
-        <!-- Toolbar (undo/redo follow in phase 4) -->
+        <!-- Toolbar -->
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="8,0,8,6">
-            <Button Content="↶" IsEnabled="False" ToolTip.Tip="Rückgängig (Strg+Z)" />
-            <Button Content="↷" IsEnabled="False" ToolTip.Tip="Wiederherstellen (Strg+Y)" />
-            <Button Content="+" Command="{Binding ZoomInCommand}" ToolTip.Tip="Vergrößern (Strg+Plus)" />
-            <Button Content="−" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Verkleinern (Strg+Minus)" />
+            <Button Content="↶" Command="{Binding UndoCommand}" ToolTip.Tip="Rückgängig (Strg+Z)" />
+            <Button Content="↷" Command="{Binding RedoCommand}" ToolTip.Tip="Wiederherstellen (Strg+Y)" />
+            <Button Content="+" Command="{Binding ZoomInCommand}" ToolTip.Tip="Vergrößern (Strg+Plus, Mausrad)" />
+            <Button Content="−" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Verkleinern (Strg+Minus, Mausrad)" />
             <TextBlock Text="{Binding ZoomText}" VerticalAlignment="Center" Margin="6,0" />
         </StackPanel>
 
@@ -120,8 +120,7 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:EdgeViewModel">
-                                <views:EdgeShape X1="{Binding X1}" Y1="{Binding Y1}"
-                                                 X2="{Binding X2}" Y2="{Binding Y2}"
+                                <views:EdgeShape Points="{Binding Points}"
                                                  Label="{Binding Label}"
                                                  IsSelected="{Binding IsSelected}"
                                                  IsVisible="{Binding IsDrawable}" />

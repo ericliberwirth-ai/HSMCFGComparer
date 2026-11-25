@@ -92,8 +92,13 @@ public partial class MainWindowViewModel : ObservableObject
             _projectFilePath = path;
             _projectChanged = false;
             if (cPath is null) CodeEditor.New(); else CodeEditor.Load(cPath, cText);
-            if (flowChartPath is null) PapEditor.New(); else PapEditor.Load(flowChartPath, flowChart);
+            bool rearranged = false;
+            if (flowChartPath is null) PapEditor.New(); else rearranged = PapEditor.Load(flowChartPath, flowChart);
             UpdateProjectState();
+            if (rearranged)
+            {
+                await ShowRearrangedMessageAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -165,16 +170,21 @@ public partial class MainWindowViewModel : ObservableObject
 
         try
         {
+            bool rearranged = false;
             if (isCFile)
             {
                 CodeEditor.Load(path, _fileService.ReadText(path));
             }
             else
             {
-                PapEditor.Load(path, ReadFlowChart(path));
+                rearranged = PapEditor.Load(path, ReadFlowChart(path));
             }
             _projectChanged = true;
             UpdateProjectState();
+            if (rearranged)
+            {
+                await ShowRearrangedMessageAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -235,6 +245,41 @@ public partial class MainWindowViewModel : ObservableObject
         _projectChanged = false;
         UpdateProjectState();
     }
+
+    /// <summary>Area that had the keyboard focus last; undo/redo act on this area (set by the view).</summary>
+    public EditorArea ActiveArea { get; set; } = EditorArea.PapEditor;
+
+    /// <summary>Menu "Rückgängig" (Strg+Z): acts on the code editor or the PAP editor.</summary>
+    [RelayCommand]
+    private void Undo()
+    {
+        if (ActiveArea == EditorArea.CodeEditor)
+        {
+            CodeEditor.Undo();
+        }
+        else if (PapEditor.UndoCommand.CanExecute(null))
+        {
+            PapEditor.UndoCommand.Execute(null);
+        }
+    }
+
+    /// <summary>Menu "Wiederherstellen" (Strg+Y): acts on the code editor or the PAP editor.</summary>
+    [RelayCommand]
+    private void Redo()
+    {
+        if (ActiveArea == EditorArea.CodeEditor)
+        {
+            CodeEditor.Redo();
+        }
+        else if (PapEditor.RedoCommand.CanExecute(null))
+        {
+            PapEditor.RedoCommand.Execute(null);
+        }
+    }
+
+    private Task ShowRearrangedMessageAsync() => _dialogs.ShowErrorAsync(
+        "Der PAP enthält Elemente mit negativen Koordinaten und kann deshalb nicht korrekt dargestellt werden.\n\n" +
+        "Alle Elemente wurden untereinander in der Mitte angeordnet. Bitte ordnen Sie das Diagramm neu an.");
 
     /// <summary>
     /// Asks the user what to do with unsaved changes before they would be lost
@@ -306,4 +351,13 @@ public partial class MainWindowViewModel : ObservableObject
             OnPropertyChanged(nameof(ProjectTitle));
         }
     }
+}
+
+/// <summary>
+/// Editor areas that can have the keyboard focus (for undo/redo).
+/// </summary>
+public enum EditorArea
+{
+    CodeEditor,
+    PapEditor
 }

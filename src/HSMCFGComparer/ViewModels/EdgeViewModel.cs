@@ -5,19 +5,22 @@ using HSMCFGComparer.Models;
 namespace HSMCFGComparer.ViewModels;
 
 /// <summary>
-/// View model of a directed connection. Computes the start and end point on the outlines
-/// of the connected elements and updates them when an element moves.
+/// View model of a directed connection. Computes the route (list of points) between the outlines
+/// of the connected elements and updates it when an element moves.
 /// </summary>
 public partial class EdgeViewModel : ObservableObject
 {
+    /// <summary>Distance between parallel detour routes in pixels.</summary>
+    private const double DetourDistance = 30;
+
+    private bool _isAttached;
+    private int _routeIndex;
+
     public EdgeViewModel(FlowEdge model, NodeViewModel? source, NodeViewModel? target)
     {
         Model = model;
         Source = source;
         Target = target;
-        if (Source is not null) Source.PropertyChanged += OnNodePropertyChanged;
-        if (Target is not null) Target.PropertyChanged += OnNodePropertyChanged;
-        UpdateGeometry();
     }
 
     public FlowEdge Model { get; }
@@ -36,14 +39,41 @@ public partial class EdgeViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSelected;
 
-    [ObservableProperty] private double _x1;
-    [ObservableProperty] private double _y1;
-    [ObservableProperty] private double _x2;
-    [ObservableProperty] private double _y2;
+    /// <summary>
+    /// 0 for the first connection between two elements (straight line); 1, 2, … for further
+    /// connections between the same two elements, which are drawn as separate right-angled detours.
+    /// </summary>
+    public int RouteIndex
+    {
+        get => _routeIndex;
+        set
+        {
+            if (SetProperty(ref _routeIndex, value))
+            {
+                UpdateGeometry();
+            }
+        }
+    }
 
-    /// <summary>Stops listening to the connected elements (called when the edge is removed).</summary>
+    /// <summary>Points of the route from the source outline to the target outline.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<(double X, double Y)> _points = [];
+
+    /// <summary>Starts following the connected elements (called when the edge is added to the editor).</summary>
+    public void Attach()
+    {
+        if (_isAttached) return;
+        _isAttached = true;
+        if (Source is not null) Source.PropertyChanged += OnNodePropertyChanged;
+        if (Target is not null) Target.PropertyChanged += OnNodePropertyChanged;
+        UpdateGeometry();
+    }
+
+    /// <summary>Stops following the connected elements (called when the edge is removed).</summary>
     public void Detach()
     {
+        if (!_isAttached) return;
+        _isAttached = false;
         if (Source is not null) Source.PropertyChanged -= OnNodePropertyChanged;
         if (Target is not null) Target.PropertyChanged -= OnNodePropertyChanged;
     }
@@ -62,15 +92,56 @@ public partial class EdgeViewModel : ObservableObject
         {
             return;
         }
-
-        // Straight line between the centers, cut at the outlines of both shapes.
-        (double startX, double startY) =
-            Source.BoundaryPointToward(Target.X + Target.Width / 2, Target.Y + Target.Height / 2);
-        (double endX, double endY) =
-            Target.BoundaryPointToward(Source.X + Source.Width / 2, Source.Y + Source.Height / 2);
-        X1 = startX;
-        Y1 = startY;
-        X2 = endX;
-        Y2 = endY;
+        Points = RouteIndex == 0 ? StraightRoute(Source, Target) : DetourRoute(Source, Target, RouteIndex);
     }
+
+    /// <summary>Straight line between the centers, cut at the outlines of both shapes.</summary>
+    private static IReadOnlyList<(double X, double Y)> StraightRoute(NodeViewModel source, NodeViewModel target)
+    {
+        (double X, double Y) start = source.BoundaryPointToward(CenterX(target), CenterY(target));
+        (double X, double Y) end = target.BoundaryPointToward(CenterX(source), CenterY(source));
+        return [start, end];
+    }
+
+    /// <summary>
+    /// Right-angled detour beside the two elements (left/right if they are above each other,
+    /// above/below if they are next to each other). Odd indices use the left/upper side,
+    /// even indices the right/lower side; each further pair lies 30 px further out.
+    /// </summary>
+    private static IReadOnlyList<(double X, double Y)> DetourRoute(NodeViewModel source, NodeViewModel target, int routeIndex)
+    {
+        double offset = DetourDistance * ((routeIndex + 1) / 2);
+        bool firstSide = routeIndex % 2 == 1;
+        double sourceX = CenterX(source), sourceY = CenterY(source);
+        double targetX = CenterX(target), targetY = CenterY(target);
+
+        bool aboveEachOther = Math.Abs(targetY - sourceY) >= Math.Abs(targetX - sourceX);
+        if (aboveEachOther)
+        {
+            double x = firstSide
+                ? Math.Min(source.X, target.X) - offset
+                : Math.Max(source.X + source.Width, target.X + target.Width) + offset;
+            return
+            [
+                source.BoundaryPointToward(x, sourceY),
+                (x, sourceY),
+                (x, targetY),
+                target.BoundaryPointToward(x, targetY)
+            ];
+        }
+
+        double y = firstSide
+            ? Math.Min(source.Y, target.Y) - offset
+            : Math.Max(source.Y + source.Height, target.Y + target.Height) + offset;
+        return
+        [
+            source.BoundaryPointToward(sourceX, y),
+            (sourceX, y),
+            (targetX, y),
+            target.BoundaryPointToward(targetX, y)
+        ];
+    }
+
+    private static double CenterX(NodeViewModel node) => node.X + node.Width / 2;
+    private static double CenterY(NodeViewModel node) => node.Y + node.Height / 2;
 }

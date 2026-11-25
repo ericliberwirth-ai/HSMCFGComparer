@@ -14,11 +14,13 @@ namespace HSMCFGComparer.Views;
 /// </summary>
 public partial class PapEditorView : UserControl
 {
-    private enum DragMode { None, MoveNode, Connect }
+    private enum DragMode { None, MoveNode, Connect, Pan }
 
     private DragMode _dragMode;
     private NodeViewModel? _dragNode;
     private Point _dragStart;
+    private Point _panStart;
+    private Vector _panStartOffset;
     private double _nodeStartX;
     private double _nodeStartY;
     private PapEditorViewModel? _subscribedViewModel;
@@ -90,6 +92,17 @@ public partial class PapEditorView : UserControl
             return;
         }
         PointerPoint point = e.GetCurrentPoint(DrawingRoot);
+
+        // Right mouse button: move the sheet (scroll) while the button is held down.
+        if (point.Properties.IsRightButtonPressed)
+        {
+            _dragMode = DragMode.Pan;
+            _panStart = e.GetPosition(Scroller);
+            _panStartOffset = Scroller.Offset;
+            e.Pointer.Capture(DrawingRoot);
+            e.Handled = true;
+            return;
+        }
         if (!point.Properties.IsLeftButtonPressed)
         {
             return;
@@ -144,6 +157,13 @@ public partial class PapEditorView : UserControl
 
     private void OnDrawingPointerMoved(object? sender, PointerEventArgs e)
     {
+        if (_dragMode == DragMode.Pan)
+        {
+            // Position relative to the visible area, so it does not change while scrolling.
+            Point current = e.GetPosition(Scroller);
+            Scroller.Offset = _panStartOffset - (current - _panStart);
+            return;
+        }
         if (ViewModel is not { } viewModel || _dragNode is null)
         {
             return;
@@ -187,7 +207,7 @@ public partial class PapEditorView : UserControl
         e.Pointer.Capture(null);
     }
 
-    /// <summary>Ctrl + wheel zooms, Shift + wheel scrolls horizontally, the wheel alone scrolls vertically.</summary>
+    /// <summary>The mouse wheel zooms (scrolling is done with the right mouse button).</summary>
     private void OnDrawingPointerWheelChanged(object? sender, PointerWheelEventArgs e)
     {
         if (ViewModel is not { } viewModel)
@@ -195,17 +215,11 @@ public partial class PapEditorView : UserControl
             return;
         }
         double delta = e.Delta.Y != 0 ? e.Delta.Y : e.Delta.X;
-
-        if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        if (delta != 0)
         {
             viewModel.ZoomBy(delta > 0 ? 1 : -1);
-            e.Handled = true;
         }
-        else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
-        {
-            Scroller.Offset = new Vector(Scroller.Offset.X - delta * 50, Scroller.Offset.Y);
-            e.Handled = true;
-        }
+        e.Handled = true; // the ScrollViewer must not scroll
     }
 
     private void OnScrollerKeyDown(object? sender, KeyEventArgs e)

@@ -14,6 +14,8 @@
         <KeyBinding Gesture="Ctrl+N" Command="{Binding NewProjectCommand}" />
         <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenProjectCommand}" />
         <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveProjectCommand}" />
+        <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}" />
+        <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}" />
         <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding PapEditor.ZoomInCommand}" />
         <KeyBinding Gesture="Ctrl+Add" Command="{Binding PapEditor.ZoomInCommand}" />
         <KeyBinding Gesture="Ctrl+OemMinus" Command="{Binding PapEditor.ZoomOutCommand}" />
@@ -61,7 +63,9 @@
                     <MenuItem Header="Beenden" Click="OnExitClick" />
                 </MenuItem>
                 <MenuItem Header="_Bearbeiten">
-                    <!-- Undo/redo follow in phase 4 -->
+                    <MenuItem Header="Rückgängig" Command="{Binding UndoCommand}" InputGesture="Ctrl+Z" />
+                    <MenuItem Header="Wiederherstellen" Command="{Binding RedoCommand}" InputGesture="Ctrl+Y" />
+                    <Separator />
                     <MenuItem Header="Auswahl löschen" Command="{Binding PapEditor.DeleteSelectionCommand}"
                               InputGesture="Delete" />
                 </MenuItem>
@@ -100,7 +104,7 @@
 
                     <!-- (3) Code editor -->
                     <Border Grid.Column="2" Classes="area">
-                        <views:CodeEditorView DataContext="{Binding CodeEditor}" />
+                        <views:CodeEditorView x:Name="CodeEditorArea" DataContext="{Binding CodeEditor}" />
                     </Border>
                 </Grid>
 
@@ -120,7 +124,7 @@
 
             <!-- (4) PAP editor -->
             <Border Grid.Column="2" Classes="area">
-                <views:PapEditorView DataContext="{Binding PapEditor}" />
+                <views:PapEditorView x:Name="PapEditorArea" DataContext="{Binding PapEditor}" />
             </Border>
         </Grid>
 
