@@ -76,9 +76,18 @@ public partial class PapEditorViewModel : ObservableObject
     /// <summary>Raised whenever the flow chart is changed or replaced (the last comparison result is then outdated).</summary>
     public event EventHandler? ContentChanged;
 
-    /// <summary>Content of the text field below the drawing area.</summary>
+    /// <summary>
+    /// Content of the text field below the drawing area. Typing updates the selected element
+    /// immediately; the change becomes one undo step when it is applied (Enter / leaving the field).
+    /// </summary>
     [ObservableProperty]
     private string _editText = "";
+
+    /// <summary>Text of the selected object before editing started (old value for the undo step).</summary>
+    private string _textBeforeEdit = "";
+
+    /// <summary>True while EditText is set by the view model itself (not by typing).</summary>
+    private bool _isSyncingEditText;
 
     // Selected elements and connections (several can be selected with a selection box).
     private readonly List<NodeViewModel> _selectedNodes = new();
@@ -300,13 +309,44 @@ public partial class PapEditorViewModel : ObservableObject
     /// </summary>
     public void CommitText()
     {
-        string text = EditText.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
-        string? oldText = SelectedNode?.Text ?? SelectedEdge?.Label;
-        if (oldText is null || oldText == text)
+        if (SelectedNode is null && SelectedEdge is null)
         {
             return;
         }
-        _undoStack.Execute(new UndoRedo.ChangeTextCommand(this, SelectedNode, SelectedEdge, oldText, text));
+        string text = NormalizeText(EditText).Trim();
+        if (text == _textBeforeEdit)
+        {
+            // Nothing changed (or only spaces): make sure the element shows the stored text.
+            ShowTextLive(_textBeforeEdit);
+            return;
+        }
+        _undoStack.Execute(new UndoRedo.ChangeTextCommand(this, SelectedNode, SelectedEdge, _textBeforeEdit, text));
+    }
+
+    partial void OnEditTextChanged(string value)
+    {
+        if (!_isSyncingEditText)
+        {
+            // Show the typed text in the element immediately.
+            ShowTextLive(NormalizeText(value));
+        }
+    }
+
+    private void ShowTextLive(string text)
+    {
+        if (SelectedNode is { } node) node.Text = text;
+        else if (SelectedEdge is { } edge) edge.Label = text;
+    }
+
+    private static string NormalizeText(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
+
+    /// <summary>Sets the text field without treating it as typing.</summary>
+    private void SyncEditText(string text)
+    {
+        _isSyncingEditText = true;
+        EditText = text;
+        _isSyncingEditText = false;
+        _textBeforeEdit = text;
     }
 
     /// <summary>Marks the deviating elements of a comparison in red (SPEC 6.2).</summary>
@@ -392,7 +432,7 @@ public partial class PapEditorViewModel : ObservableObject
         // Keep the text field in sync if the changed object is selected.
         if ((node is not null && node == SelectedNode) || (edge is not null && edge == SelectedEdge))
         {
-            EditText = text;
+            SyncEditText(text);
         }
         AfterChange();
     }
@@ -409,7 +449,7 @@ public partial class PapEditorViewModel : ObservableObject
         _selectedEdges.AddRange(edges);
         foreach (NodeViewModel node in _selectedNodes) node.IsSelected = true;
         foreach (EdgeViewModel edge in _selectedEdges) edge.IsSelected = true;
-        EditText = SelectedNode?.Text ?? SelectedEdge?.Label ?? "";
+        SyncEditText(SelectedNode?.Text ?? SelectedEdge?.Label ?? "");
         NotifySelectionChanged();
     }
 
@@ -420,7 +460,7 @@ public partial class PapEditorViewModel : ObservableObject
         foreach (EdgeViewModel edge in _selectedEdges) edge.IsSelected = false;
         _selectedNodes.Clear();
         _selectedEdges.Clear();
-        EditText = "";
+        SyncEditText("");
         NotifySelectionChanged();
     }
 
@@ -431,7 +471,7 @@ public partial class PapEditorViewModel : ObservableObject
         if (!removed) return;
         if (node is not null) node.IsSelected = false;
         if (edge is not null) edge.IsSelected = false;
-        EditText = SelectedNode?.Text ?? SelectedEdge?.Label ?? "";
+        SyncEditText(SelectedNode?.Text ?? SelectedEdge?.Label ?? "");
         NotifySelectionChanged();
     }
 

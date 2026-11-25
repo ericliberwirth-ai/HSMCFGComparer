@@ -16,7 +16,11 @@ public partial class PapEditorView : UserControl
 {
     private enum DragMode { None, MoveSelection, Connect, SelectBox, Pan }
 
+    /// <summary>Distance in pixels around the outline of an element from which a connection can be dragged.</summary>
+    private const double OutlineTolerance = 7;
+
     private static readonly Cursor MoveCursor = new(StandardCursorType.SizeAll);
+    private static readonly Cursor ConnectCursor = new(StandardCursorType.Cross);
 
     private DragMode _dragMode;
     private NodeViewModel? _connectSource;
@@ -24,6 +28,8 @@ public partial class PapEditorView : UserControl
     private Point _panStart;
     private Vector _panStartOffset;
     private bool _centerViewPending = true;
+    private Point? _zoomCenter;
+    private Grid? _hoveredNodeGrid;
     private PapEditorViewModel? _subscribedViewModel;
 
     public PapEditorView()
@@ -34,6 +40,7 @@ public partial class PapEditorView : UserControl
         DrawingRoot.PointerMoved += OnDrawingPointerMoved;
         DrawingRoot.PointerReleased += OnDrawingPointerReleased;
         DrawingRoot.PointerWheelChanged += OnDrawingPointerWheelChanged;
+        DrawingRoot.PointerExited += (_, _) => UpdateOutlineHover(null, default);
         Scroller.KeyDown += OnScrollerKeyDown;
         Scroller.ScrollChanged += (_, _) => UpdateVisibleCenter();
         Scroller.SizeChanged += (_, _) => UpdateVisibleCenter();
@@ -66,8 +73,10 @@ public partial class PapEditorView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(PapEditorViewModel.Zoom))
+        if (e.PropertyName == nameof(PapEditorViewModel.Zoom) && ViewModel is { } viewModel)
         {
+            // Keep the canvas point that is currently in the middle of the view in the middle.
+            _zoomCenter = new Point(viewModel.VisibleCenterX, viewModel.VisibleCenterY);
             ApplyZoom();
         }
     }
@@ -76,7 +85,7 @@ public partial class PapEditorView : UserControl
     {
         double zoom = ViewModel?.Zoom ?? 1.0;
         ZoomHost.LayoutTransform = new ScaleTransform(zoom, zoom);
-        UpdateVisibleCenter();
+        // The scroll position is corrected after the next layout pass (TryCenterView).
     }
 
     private void OnCenterViewRequested(object? sender, EventArgs e)
@@ -86,24 +95,30 @@ public partial class PapEditorView : UserControl
         Scroller.InvalidateMeasure();
     }
 
-    /// <summary>Scrolls so that the view model's home point is in the middle of the visible area.</summary>
+    /// <summary>
+    /// After a layout pass: scrolls so that the requested canvas point (home point of a new or loaded
+    /// flow chart, or the previous center when zooming) is in the middle of the visible area.
+    /// </summary>
     private void TryCenterView()
     {
-        if (!_centerViewPending || ViewModel is not { } viewModel || Scroller.Viewport.Width <= 0)
+        if ((!_centerViewPending && _zoomCenter is null) || ViewModel is not { } viewModel || Scroller.Viewport.Width <= 0)
         {
             return;
         }
+        Point target = _centerViewPending ? new Point(viewModel.HomeX, viewModel.HomeY) : _zoomCenter!.Value;
         _centerViewPending = false;
+        _zoomCenter = null;
         Scroller.Offset = new Vector(
-            viewModel.HomeX * viewModel.Zoom - Scroller.Viewport.Width / 2,
-            viewModel.HomeY * viewModel.Zoom - Scroller.Viewport.Height / 2);
+            target.X * viewModel.Zoom - Scroller.Viewport.Width / 2,
+            target.Y * viewModel.Zoom - Scroller.Viewport.Height / 2);
         UpdateVisibleCenter();
     }
 
     /// <summary>Tells the view model which part of the drawing area is visible (for new elements).</summary>
     private void UpdateVisibleCenter()
     {
-        if (ViewModel is not { } viewModel || Scroller.Viewport.Width <= 0)
+        // While a zoom is pending the scroll values are not up to date yet.
+        if (ViewModel is not { } viewModel || Scroller.Viewport.Width <= 0 || _zoomCenter is not null)
         {
             return;
         }
@@ -142,14 +157,12 @@ public partial class PapEditorView : UserControl
 
         switch (source?.DataContext)
         {
-            case NodeViewModel node when source.Classes.Contains("anchor"):
-                // Start connecting: drag from an anchor to another element.
+            case NodeViewModel node when e.ClickCount < 2 && node.IsNearOutline(point.Position.X, point.Position.Y, OutlineTolerance):
+                // Mouse on the outline: drag a connection to another element.
                 viewModel.SelectNode(node);
                 _dragMode = DragMode.Connect;
                 _connectSource = node;
-                PreviewLine.StartPoint = point.Position;
-                PreviewLine.EndPoint = point.Position;
-                PreviewLine.IsVisible = true;
+                ShowPreviewArrow(point.Position);
                 e.Pointer.Capture(DrawingRoot);
                 break;
 
@@ -198,6 +211,9 @@ public partial class PapEditorView : UserControl
 
         switch (_dragMode)
         {
+            case DragMode.None:
+                UpdateOutlineHover(e.Source as Control, position);
+                break;
             case DragMode.Pan:
                 // Position relative to the visible area, so it does not change while scrolling.
                 Scroller.Offset = _panStartOffset - (e.GetPosition(Scroller) - _panStart);
@@ -206,7 +222,7 @@ public partial class PapEditorView : UserControl
                 viewModel.MoveSelectionBy(position.X - _dragStart.X, position.Y - _dragStart.Y);
                 break;
             case DragMode.Connect:
-                PreviewLine.EndPoint = position;
+                ShowPreviewArrow(position);
                 break;
             case DragMode.SelectBox:
                 UpdateSelectionBox(position);
@@ -237,12 +253,54 @@ public partial class PapEditorView : UserControl
             }
         }
 
-        PreviewLine.IsVisible = false;
+        PreviewArrow.IsVisible = false;
         SelectionBox.IsVisible = false;
         DrawingRoot.Cursor = null;
         _dragMode = DragMode.None;
         _connectSource = null;
         e.Pointer.Capture(null);
+    }
+
+    /// <summary>Draws the preview arrow from the drag start to the current mouse position.</summary>
+    private void ShowPreviewArrow(Point position)
+    {
+        PreviewArrow.Points = [(_dragStart.X, _dragStart.Y), (position.X, position.Y)];
+        PreviewArrow.IsVisible = true;
+    }
+
+    /// <summary>
+    /// Highlights the outline of the element under the mouse when a connection can be dragged
+    /// from there, and shows the matching cursor (cross = connect, arrows = move).
+    /// </summary>
+    private void UpdateOutlineHover(Control? source, Point position)
+    {
+        Grid? nodeGrid = FindNodeGrid(source);
+        if (_hoveredNodeGrid is not null && _hoveredNodeGrid != nodeGrid)
+        {
+            _hoveredNodeGrid.Classes.Set("connect", false);
+        }
+        _hoveredNodeGrid = nodeGrid;
+        if (nodeGrid?.DataContext is not NodeViewModel node)
+        {
+            return;
+        }
+
+        bool onOutline = node.IsNearOutline(position.X, position.Y, OutlineTolerance);
+        nodeGrid.Classes.Set("connect", onOutline);
+        nodeGrid.Cursor = onOutline ? ConnectCursor : MoveCursor;
+    }
+
+    /// <summary>Returns the Grid of the element template that contains the control.</summary>
+    private static Grid? FindNodeGrid(Control? control)
+    {
+        for (Control? current = control; current is not null; current = current.Parent as Control)
+        {
+            if (current is Grid grid && grid.Classes.Contains("node"))
+            {
+                return grid;
+            }
+        }
+        return null;
     }
 
     private void UpdateSelectionBox(Point position)

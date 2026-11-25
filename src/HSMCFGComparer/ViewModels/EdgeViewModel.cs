@@ -16,11 +16,15 @@ public partial class EdgeViewModel : ObservableObject
     private bool _isAttached;
     private int _routeIndex;
 
+    /// <summary>Bend points loaded from a file (e.g. drawn in draw.io); they stay fixed like in draw.io.</summary>
+    private readonly List<(double X, double Y)> _fixedWaypoints;
+
     public EdgeViewModel(FlowEdge model, NodeViewModel? source, NodeViewModel? target)
     {
         Model = model;
         Source = source;
         Target = target;
+        _fixedWaypoints = model.Waypoints.ToList();
     }
 
     public FlowEdge Model { get; }
@@ -92,6 +96,13 @@ public partial class EdgeViewModel : ObservableObject
         {
             return;
         }
+        if (_fixedWaypoints.Count > 0)
+        {
+            // Route through the loaded bend points; the model already contains them.
+            Points = FixedRoute(Source, Target, _fixedWaypoints);
+            return;
+        }
+
         Points = RouteIndex == 0 ? StraightRoute(Source, Target) : DetourRoute(Source, Target, RouteIndex);
 
         // Store the bend points in the model, so that the saved file matches the display.
@@ -100,6 +111,16 @@ public partial class EdgeViewModel : ObservableObject
         {
             Model.Waypoints.Add(Points[i]);
         }
+    }
+
+    /// <summary>Line from the source outline through the fixed bend points to the target outline.</summary>
+    private static IReadOnlyList<(double X, double Y)> FixedRoute(NodeViewModel source, NodeViewModel target,
+        IReadOnlyList<(double X, double Y)> waypoints)
+    {
+        var points = new List<(double X, double Y)> { source.BoundaryPointToward(waypoints[0].X, waypoints[0].Y) };
+        points.AddRange(waypoints);
+        points.Add(target.BoundaryPointToward(waypoints[^1].X, waypoints[^1].Y));
+        return points;
     }
 
     /// <summary>Straight line between the centers, cut at the outlines of both shapes.</summary>

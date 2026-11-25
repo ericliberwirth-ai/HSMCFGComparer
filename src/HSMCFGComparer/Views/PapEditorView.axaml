@@ -33,18 +33,10 @@
             <Setter Property="StrokeThickness" Value="2.5" />
         </Style>
 
-        <!-- Four anchors per element, visible when the mouse is over the element -->
-        <Style Selector="Ellipse.anchor">
-            <Setter Property="Width" Value="10" />
-            <Setter Property="Height" Value="10" />
-            <Setter Property="Fill" Value="#1E88E5" />
-            <Setter Property="Stroke" Value="White" />
-            <Setter Property="StrokeThickness" Value="1" />
-            <Setter Property="Cursor" Value="Cross" />
-            <Setter Property="IsVisible" Value="False" />
-        </Style>
-        <Style Selector="Grid.node:pointerover Ellipse.anchor">
-            <Setter Property="IsVisible" Value="True" />
+        <!-- Mouse over the outline: thick colored border, a connection can be dragged out -->
+        <Style Selector="Grid.node.connect :is(Shape).shape">
+            <Setter Property="Stroke" Value="#1E88E5" />
+            <Setter Property="StrokeThickness" Value="4" />
         </Style>
     </UserControl.Styles>
 
@@ -150,7 +142,7 @@
                             <DataTemplate x:DataType="vm:NodeViewModel">
                                 <Grid Classes="node" Classes.selected="{Binding IsSelected}" Classes.marked="{Binding IsMarked}"
                                       Width="{Binding Width}" Height="{Binding Height}"
-                                      Background="Transparent" Cursor="SizeAll">
+                                      Background="Transparent">
                                     <Ellipse Classes="shape" IsVisible="{Binding IsStartOrEnd}" />
                                     <Rectangle Classes="shape" IsVisible="{Binding IsProcess}" />
                                     <Path Classes="shape" IsVisible="{Binding IsDecision}"
@@ -161,19 +153,17 @@
                                                TextWrapping="Wrap" TextAlignment="Center"
                                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                                Margin="10,4" FontSize="13" />
-                                    <Ellipse Classes="anchor" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-5,0,0" />
-                                    <Ellipse Classes="anchor" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-5,0" />
-                                    <Ellipse Classes="anchor" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-5" />
-                                    <Ellipse Classes="anchor" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-5,0,0,0" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <!-- Preview line while connecting two elements, selection box -->
+                    <!-- Preview arrow while connecting two elements -->
+                    <views:EdgeShape x:Name="PreviewArrow" IsVisible="False" IsHitTestVisible="False"
+                                     IsSelected="True" />
+
+                    <!-- Selection box -->
                     <Canvas IsHitTestVisible="False">
-                        <Line x:Name="PreviewLine" IsVisible="False"
-                              Stroke="#1E88E5" StrokeThickness="1.5" StrokeDashArray="4,2" />
                         <Rectangle x:Name="SelectionBox" IsVisible="False"
                                    Fill="#201E88E5" Stroke="#1E88E5" StrokeThickness="1" StrokeDashArray="3,2" />
                     </Canvas>

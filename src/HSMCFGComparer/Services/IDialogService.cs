@@ -17,6 +17,12 @@ public interface IDialogService
     /// <summary>Shows a yes/no question. Returns true for "Ja".</summary>
     Task<bool> ConfirmAsync(string title, string message);
 
+    /// <summary>Shows an information text with an "OK" button (e.g. help).</summary>
+    Task ShowInfoAsync(string title, string message);
+
+    /// <summary>Shows the parameter dialog. Returns true if the user clicked "Übernehmen".</summary>
+    Task<bool> ShowParameterDialogAsync(ViewModels.ParameterViewModel viewModel);
+
     /// <summary>Asks whether unsaved changes should be saved ("Ja / Nein / Abbrechen").</summary>
     Task<SaveChangesChoice> AskSaveChangesAsync(string message);
 }

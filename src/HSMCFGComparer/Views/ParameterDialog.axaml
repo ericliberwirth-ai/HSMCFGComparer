@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:HSMCFGComparer.ViewModels"
+        x:Class="HSMCFGComparer.Views.ParameterDialog"
+        x:DataType="vm:ParameterViewModel"
+        Title="Vergleichsparameter"
+        SizeToContent="WidthAndHeight" CanResize="False"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+
+    <Window.Styles>
+        <!-- Invalid input is shown in red (Nielsen heuristic 5) -->
+        <Style Selector="TextBox.error">
+            <Setter Property="BorderBrush" Value="#D32F2F" />
+            <Setter Property="Background" Value="#FDECEA" />
+        </Style>
+    </Window.Styles>
+
+    <StackPanel Margin="20" Spacing="12" MinWidth="460">
+        <TextBlock Text="Parameter für den Vergleich von PAP und C-Programm. Fahren Sie mit der Maus über ein Feld für eine Erklärung."
+                   TextWrapping="Wrap" MaxWidth="460" />
+
+        <ItemsControl ItemsSource="{Binding Fields}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ParameterField">
+                    <Grid ColumnDefinitions="260,*" Margin="0,3" ToolTip.Tip="{Binding ToolTip}">
+                        <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center" />
+                        <TextBox Grid.Column="1" Text="{Binding Text}" Classes.error="{Binding HasError}" />
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Grid ColumnDefinitions="260,*"
+              ToolTip.Tip="Wird beim Start aus CfgCompLibConfig.json gelesen und kann zur Laufzeit nicht geändert werden.">
+            <TextBlock Grid.Column="0" Text="Compiler-Optimierung" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1" Text="{Binding CompilerOptimization, Mode=OneWay}" IsReadOnly="True" IsEnabled="False" />
+        </Grid>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Content="Standardwerte" Command="{Binding ResetToDefaultsCommand}" />
+            <Button Content="Abbrechen" Command="{Binding CancelCommand}" />
+            <Button Content="Übernehmen" Classes="accent" Command="{Binding ApplyCommand}" />
+        </StackPanel>
+    </StackPanel>
+</Window>

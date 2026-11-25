@@ -49,13 +49,20 @@ public sealed class DrawioSerializer : IDrawioSerializer
 
             if ((string?)cell.Attribute("edge") == "1")
             {
-                flowChart.Edges.Add(new FlowEdge
+                var edge = new FlowEdge
                 {
                     Id = id,
                     SourceId = (string?)cell.Attribute("source"),
                     TargetId = (string?)cell.Attribute("target"),
                     Label = text
-                });
+                };
+                // Bend points: <mxGeometry><Array as="points"><mxPoint x=".." y=".."/>…
+                IEnumerable<XElement> points = cell.Element("mxGeometry")?.Element("Array")?.Elements("mxPoint") ?? [];
+                foreach (XElement point in points)
+                {
+                    edge.Waypoints.Add((ReadNumber(point, "x", 0), ReadNumber(point, "y", 0)));
+                }
+                flowChart.Edges.Add(edge);
                 continue;
             }
 

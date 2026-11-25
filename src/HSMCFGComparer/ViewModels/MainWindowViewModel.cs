@@ -15,6 +15,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IDrawioSerializer _serializer;
     private readonly IDialogService _dialogs;
     private readonly IAnalysisService _analysis;
+    private readonly ISettingsService _settings;
 
     /// <summary>Path of the project file, or null for a new, unsaved project.</summary>
     private string? _projectFilePath;
@@ -23,8 +24,9 @@ public partial class MainWindowViewModel : ObservableObject
     private bool _projectChanged;
 
     public MainWindowViewModel(IFileService fileService, IDrawioSerializer serializer, IDialogService dialogs,
-        IAnalysisService analysis)
+        IAnalysisService analysis, ISettingsService settings)
     {
+        _settings = settings;
         _fileService = fileService;
         _serializer = serializer;
         _dialogs = dialogs;
@@ -339,6 +341,43 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     private bool CanCompare() => !IsComparing && HasCProgram;
+
+    /// <summary>Menu "Parameter → Vergleichsparameter…" (A3).</summary>
+    [RelayCommand]
+    private async Task EditParametersAsync()
+    {
+        var viewModel = new ParameterViewModel(_settings.Load(), _settings.GetCompilerOptimization());
+        if (!await _dialogs.ShowParameterDialogAsync(viewModel))
+        {
+            return;
+        }
+        try
+        {
+            _settings.Save(viewModel.Result);
+            _settings.Apply(viewModel.Result);
+        }
+        catch (Exception ex)
+        {
+            await _dialogs.ShowErrorAsync("Die Parameter konnten nicht übernommen werden.\n\n" + ex.Message);
+        }
+    }
+
+    /// <summary>Menu "Hilfe → Kurzanleitung" (text from SPEC 11).</summary>
+    [RelayCommand]
+    private Task ShowQuickGuideAsync() => _dialogs.ShowInfoAsync("Kurzanleitung",
+        "1. Öffnen Sie ein C-Programm oder schreiben Sie es im Code-Editor.\n\n" +
+        "2. Zeichnen Sie den Programmablaufplan: Elemente über die Palette einfügen, durch Ziehen am Rand eines " +
+        "Elements (wird blau hervorgehoben) verbinden, Text im Textfeld unten ändern.\n\n" +
+        "3. Klicken Sie auf „Vergleich starten“ (F5).\n\n" +
+        "4. Abweichende Elemente werden rot markiert. Korrigieren Sie den PAP und starten Sie den Vergleich erneut.");
+
+    /// <summary>Menu "Hilfe → Über HSMCFGComparer".</summary>
+    [RelayCommand]
+    private Task ShowAboutAsync() => _dialogs.ShowInfoAsync("Über HSMCFGComparer",
+        "HSMCFGComparer 1.0\n\n" +
+        "Grafische Oberfläche für den CFGComparer (Taube 2025): vergleicht einen Programmablaufplan " +
+        "mit dem Kontrollflussgraphen eines C-Programms.\n\n" +
+        "Bachelorarbeit von Eric Lieberwirth, Hochschule Merseburg, 2026.");
 
     /// <summary>Area that had the keyboard focus last; undo/redo act on this area (set by the view).</summary>
     public EditorArea ActiveArea { get; set; } = EditorArea.PapEditor;

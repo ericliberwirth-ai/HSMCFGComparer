@@ -78,8 +78,13 @@
                     <MenuItem Header="Zoom zurücksetzen" Command="{Binding PapEditor.ResetZoomCommand}"
                               InputGesture="Ctrl+D0" />
                 </MenuItem>
-                <MenuItem Header="_Hilfe" />
-                <MenuItem Header="_Parameter" />
+                <MenuItem Header="_Hilfe">
+                    <MenuItem Header="Kurzanleitung" Command="{Binding ShowQuickGuideCommand}" />
+                    <MenuItem Header="Über HSMCFGComparer" Command="{Binding ShowAboutCommand}" />
+                </MenuItem>
+                <MenuItem Header="_Parameter">
+                    <MenuItem Header="Vergleichsparameter…" Command="{Binding EditParametersCommand}" />
+                </MenuItem>
             </Menu>
             <Border BorderBrush="#808080" BorderThickness="1"
                     Padding="8,2" Margin="8,4"

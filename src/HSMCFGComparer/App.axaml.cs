@@ -29,8 +29,20 @@ public partial class App : Application
             var dialogService = new DialogService(mainWindow);
 
             var comparisonService = new ComparisonService(new GraphBuilder());
+            var settingsService = new SettingsService();
 
-            mainWindow.DataContext = new MainWindowViewModel(fileService, drawioSerializer, dialogService, comparisonService);
+            // Apply the saved comparison parameters to CfgCompLib (SPEC 6.4).
+            try
+            {
+                settingsService.Apply(settingsService.Load());
+            }
+            catch (Exception)
+            {
+                // CfgCompLibConfig.json missing or invalid: the error is shown when comparing.
+            }
+
+            mainWindow.DataContext = new MainWindowViewModel(
+                fileService, drawioSerializer, dialogService, comparisonService, settingsService);
             desktop.MainWindow = mainWindow;
         }
 

@@ -68,6 +68,13 @@ public class DrawioSerializerTests
     }
 
     [Fact]
+    public void T1_Read_WaypointsFromDrawio()
+    {
+        FlowEdge edge = ReadSample().Edges.Single(e => e.Id == "yA2Fn3WxIahBYsPciDm3-19");
+        Assert.Equal(new[] { (800d, 530d), (800d, 300d) }, edge.Waypoints);
+    }
+
+    [Fact]
     public void T2_Write_WaypointsAreWrittenAsDrawioPoints()
     {
         XDocument document = XDocument.Parse(_serializer.Write(CreateChartWithAllKinds()));
@@ -109,8 +116,8 @@ public class DrawioSerializerTests
             original.Nodes.Select(n => (n.Id, n.Kind, n.Text, n.X, n.Y, n.Width, n.Height)),
             copy.Nodes.Select(n => (n.Id, n.Kind, n.Text, n.X, n.Y, n.Width, n.Height)));
         Assert.Equal(
-            original.Edges.Select(e => (e.Id, e.SourceId, e.TargetId, e.Label)),
-            copy.Edges.Select(e => (e.Id, e.SourceId, e.TargetId, e.Label)));
+            original.Edges.Select(e => (e.Id, e.SourceId, e.TargetId, e.Label, string.Join(";", e.Waypoints))),
+            copy.Edges.Select(e => (e.Id, e.SourceId, e.TargetId, e.Label, string.Join(";", e.Waypoints))));
     }
 
     private static IEnumerable<(string?, string?)> EdgesByText(FlowChart chart)

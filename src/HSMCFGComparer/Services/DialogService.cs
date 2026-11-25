@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using HSMCFGComparer.ViewModels;
+using HSMCFGComparer.Views;
 
 namespace HSMCFGComparer.Services;
 
@@ -51,6 +53,16 @@ public sealed class DialogService : IDialogService
     {
         int? pressed = await ShowMessageAsync(title, message, "Ja", "Nein");
         return pressed == 0;
+    }
+
+    public async Task ShowInfoAsync(string title, string message)
+    {
+        await ShowMessageAsync(title, message, "OK");
+    }
+
+    public async Task<bool> ShowParameterDialogAsync(ParameterViewModel viewModel)
+    {
+        return await new ParameterDialog(viewModel).ShowDialog<bool>(_owner);
     }
 
     public async Task<SaveChangesChoice> AskSaveChangesAsync(string message)

@@ -56,6 +56,22 @@ public partial class NodeViewModel : ObservableObject
         x >= X && x <= X + Width && y >= Y && y <= Y + Height;
 
     /// <summary>
+    /// True if the point lies on the outline of the shape (within the tolerance in pixels).
+    /// Connections are dragged out from the outline.
+    /// </summary>
+    public bool IsNearOutline(double x, double y, double tolerance)
+    {
+        if (x == X + Width / 2 && y == Y + Height / 2)
+        {
+            return false; // exact center: no direction to the outline
+        }
+        (double outlineX, double outlineY) = BoundaryPointToward(x, y);
+        double dx = x - outlineX;
+        double dy = y - outlineY;
+        return Math.Sqrt(dx * dx + dy * dy) <= tolerance;
+    }
+
+    /// <summary>
     /// Returns the point on the outline of the shape that lies on the straight line
     /// from the center of the element towards the given point. Used to attach edges.
     /// </summary>
