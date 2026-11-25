@@ -16,14 +16,30 @@ public sealed class AddEdgeCommand(PapEditorViewModel editor, EdgeViewModel edge
     public void Undo() => editor.RemoveEdge(edge);
 }
 
-/// <summary>Moves an element; one drag operation is one step.</summary>
+/// <summary>
+/// Moves one or more selected elements; one drag operation is one step.
+/// </summary>
 public sealed class MoveNodeCommand(
-    PapEditorViewModel editor, NodeViewModel node,
-    double oldX, double oldY, double newX, double newY) : IUndoableCommand
+    PapEditorViewModel editor,
+    IReadOnlyList<(NodeViewModel Node, double OldX, double OldY, double NewX, double NewY)> moves) : IUndoableCommand
 {
     public string Description => "Element verschieben";
-    public void Execute() => editor.SetNodePosition(node, newX, newY);
-    public void Undo() => editor.SetNodePosition(node, oldX, oldY);
+
+    public void Execute()
+    {
+        foreach (var move in moves)
+        {
+            editor.SetNodePosition(move.Node, move.NewX, move.NewY);
+        }
+    }
+
+    public void Undo()
+    {
+        foreach (var move in moves)
+        {
+            editor.SetNodePosition(move.Node, move.OldX, move.OldY);
+        }
+    }
 }
 
 /// <summary>Changes the text of an element or the label of a connection.</summary>
@@ -37,24 +53,27 @@ public sealed class ChangeTextCommand(
 }
 
 /// <summary>
-/// Deletes the selected element together with its connections, or the selected connection.
+/// Deletes the selected elements together with their connections and the selected connections.
 /// Positions in the lists are remembered so that undo restores the original order.
 /// </summary>
 public sealed class DeleteSelectionCommand : IUndoableCommand
 {
     private readonly PapEditorViewModel _editor;
-    private readonly NodeViewModel? _node;
+    private readonly List<NodeViewModel> _nodes;
     private readonly List<EdgeViewModel> _edges;
+    private readonly List<(NodeViewModel Node, int Index)> _removedNodes = new();
     private readonly List<(EdgeViewModel Edge, int Index)> _removedEdges = new();
-    private int _nodeIndex;
 
-    public DeleteSelectionCommand(PapEditorViewModel editor, NodeViewModel? node, EdgeViewModel? edge)
+    public DeleteSelectionCommand(PapEditorViewModel editor,
+        IReadOnlyCollection<NodeViewModel> nodes, IReadOnlyCollection<EdgeViewModel> edges)
     {
         _editor = editor;
-        _node = node;
-        _edges = node is not null
-            ? editor.Edges.Where(e => e.Source == node || e.Target == node).ToList()
-            : edge is not null ? [edge] : [];
+        _nodes = nodes.ToList();
+        // Selected connections plus all connections of the selected elements.
+        _edges = editor.Edges
+            .Where(e => edges.Contains(e) || (e.Source is not null && nodes.Contains(e.Source))
+                                          || (e.Target is not null && nodes.Contains(e.Target)))
+            .ToList();
     }
 
     public string Description => "Auswahl löschen";
@@ -62,23 +81,24 @@ public sealed class DeleteSelectionCommand : IUndoableCommand
     public void Execute()
     {
         _removedEdges.Clear();
+        _removedNodes.Clear();
         foreach (EdgeViewModel edge in _edges)
         {
             _removedEdges.Add((edge, _editor.RemoveEdge(edge)));
         }
-        if (_node is not null)
+        foreach (NodeViewModel node in _nodes)
         {
-            _nodeIndex = _editor.RemoveNode(_node);
+            _removedNodes.Add((node, _editor.RemoveNode(node)));
         }
     }
 
     public void Undo()
     {
-        if (_node is not null)
-        {
-            _editor.InsertNode(_node, _nodeIndex);
-        }
         // Reinsert in reverse order of removal so that every index is valid again.
+        for (int i = _removedNodes.Count - 1; i >= 0; i--)
+        {
+            _editor.InsertNode(_removedNodes[i].Node, _removedNodes[i].Index);
+        }
         for (int i = _removedEdges.Count - 1; i >= 0; i--)
         {
             _editor.InsertEdge(_removedEdges[i].Edge, _removedEdges[i].Index);

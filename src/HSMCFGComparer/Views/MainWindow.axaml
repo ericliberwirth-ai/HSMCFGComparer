@@ -14,6 +14,7 @@
         <KeyBinding Gesture="Ctrl+N" Command="{Binding NewProjectCommand}" />
         <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenProjectCommand}" />
         <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveProjectCommand}" />
+        <KeyBinding Gesture="F5" Command="{Binding CompareCommand}" />
         <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}" />
         <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}" />
         <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding PapEditor.ZoomInCommand}" />
@@ -112,11 +113,7 @@
 
                 <!-- (5) Result -->
                 <Border Grid.Row="2" Classes="area">
-                    <StackPanel>
-                        <TextBlock Classes="areaTitle" Text="Ergebnis" />
-                        <TextBlock Classes="hint"
-                                   Text="Noch kein Vergleich durchgeführt. Klicken Sie auf ‚Vergleich starten‘." />
-                    </StackPanel>
+                    <views:ResultView DataContext="{Binding Result}" />
                 </Border>
             </Grid>
 
@@ -129,13 +126,16 @@
         </Grid>
 
         <!-- (6) Status bar and (7) compare button -->
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Background="#E6E6E6">
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,Auto" Background="#E6E6E6">
             <TextBlock Grid.Column="0" Text="{Binding StatusText}"
                        VerticalAlignment="Center" Margin="12,0" />
-            <!-- Command, F5 and tooltip follow in phase 5 -->
-            <Button Grid.Column="1" Classes="accent" Margin="6"
-                    Padding="16,6" IsEnabled="False"
-                    Content="▶ Vergleich starten" />
+            <ProgressBar Grid.Column="1" IsIndeterminate="True" Width="120"
+                         VerticalAlignment="Center" IsVisible="{Binding IsComparing}" />
+            <Button Grid.Column="3" Classes="accent" Margin="6" Padding="16,6"
+                    Content="▶ Vergleich starten"
+                    Command="{Binding CompareCommand}"
+                    ToolTip.Tip="{Binding CompareToolTip}"
+                    ToolTip.ShowOnDisabled="True" />
         </Grid>
     </Grid>
 </Window>

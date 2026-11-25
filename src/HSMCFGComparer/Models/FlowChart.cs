@@ -57,4 +57,10 @@ public sealed class FlowEdge
     /// <summary>Id of the target node, or null if the edge is not attached.</summary>
     public string? TargetId { get; set; }
     public string Label { get; set; } = "";
+
+    /// <summary>
+    /// Bend points between source and target (empty for a straight line).
+    /// Kept up to date by the editor, so that the saved file looks like the display.
+    /// </summary>
+    public List<(double X, double Y)> Waypoints { get; } = new();
 }

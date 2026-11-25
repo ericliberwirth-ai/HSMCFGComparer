@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:HSMCFGComparer.ViewModels"
+             xmlns:m="using:HSMCFGComparer.Models"
+             x:Class="HSMCFGComparer.Views.ResultView"
+             x:DataType="vm:ResultViewModel">
+    <DockPanel Margin="10,8">
+        <TextBlock DockPanel.Dock="Top" Text="Ergebnis" FontWeight="SemiBold" Margin="0,0,0,6" />
+
+        <!-- Shown when the flow chart was changed after the comparison -->
+        <TextBlock DockPanel.Dock="Top" Text="PAP wurde geändert – Vergleich erneut starten."
+                   Foreground="#B85450" FontWeight="SemiBold" Margin="0,0,0,6"
+                   IsVisible="{Binding IsOutdated}" />
+
+        <TextBlock DockPanel.Dock="Top" Text="{Binding ScoreText}" FontSize="15" FontWeight="SemiBold"
+                   Margin="0,0,0,4" IsVisible="{Binding HasScore}" />
+
+        <TextBlock DockPanel.Dock="Top" Text="{Binding InfoText}" TextWrapping="Wrap" Margin="0,0,0,4" />
+
+        <!-- Compiler output (monospace, scrollable) -->
+        <ScrollViewer DockPanel.Dock="Top" IsVisible="{Binding HasCompilerOutput}"
+                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <SelectableTextBlock Text="{Binding CompilerOutput}"
+                                 FontFamily="Consolas,Courier New,monospace" FontSize="12" />
+        </ScrollViewer>
+
+        <!-- Messages; clicking a message selects the related element in the PAP editor -->
+        <ListBox ItemsSource="{Binding Messages}" SelectedItem="{Binding SelectedMessage}"
+                 Background="Transparent">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="m:ResultMessage">
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" ToolTip.Tip="{Binding OriginalText}" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</UserControl>

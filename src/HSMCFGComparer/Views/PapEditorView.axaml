@@ -23,6 +23,11 @@
             <Setter Property="Stroke" Value="#333333" />
             <Setter Property="StrokeThickness" Value="1.5" />
         </Style>
+        <!-- Deviating elements after a comparison (SPEC 6.2) -->
+        <Style Selector="Grid.node.marked :is(Shape).shape">
+            <Setter Property="Fill" Value="#F8CECC" />
+            <Setter Property="Stroke" Value="#B85450" />
+        </Style>
         <Style Selector="Grid.node.selected :is(Shape).shape">
             <Setter Property="Stroke" Value="#1E88E5" />
             <Setter Property="StrokeThickness" Value="2.5" />
@@ -95,7 +100,7 @@
             <TextBlock Grid.Column="0" Text="Text" VerticalAlignment="Center" Margin="0,0,8,0" />
             <TextBox Grid.Column="1" x:Name="TextField"
                      Text="{Binding EditText}"
-                     IsEnabled="{Binding HasSelection}"
+                     IsEnabled="{Binding CanEditText}"
                      AcceptsReturn="True"
                      TextWrapping="Wrap"
                      MaxHeight="90" />
@@ -143,7 +148,7 @@
                         </ItemsControl.Styles>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:NodeViewModel">
-                                <Grid Classes="node" Classes.selected="{Binding IsSelected}"
+                                <Grid Classes="node" Classes.selected="{Binding IsSelected}" Classes.marked="{Binding IsMarked}"
                                       Width="{Binding Width}" Height="{Binding Height}"
                                       Background="Transparent" Cursor="SizeAll">
                                     <Ellipse Classes="shape" IsVisible="{Binding IsStartOrEnd}" />
@@ -165,10 +170,12 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <!-- Preview line while connecting two elements -->
+                    <!-- Preview line while connecting two elements, selection box -->
                     <Canvas IsHitTestVisible="False">
                         <Line x:Name="PreviewLine" IsVisible="False"
                               Stroke="#1E88E5" StrokeThickness="1.5" StrokeDashArray="4,2" />
+                        <Rectangle x:Name="SelectionBox" IsVisible="False"
+                                   Fill="#201E88E5" Stroke="#1E88E5" StrokeThickness="1" StrokeDashArray="3,2" />
                     </Canvas>
                 </Panel>
             </LayoutTransformControl>

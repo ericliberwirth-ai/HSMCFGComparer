@@ -21,6 +21,7 @@
   <!-- Sample data from the CFGComparer (used unchanged) -->
   <ItemGroup>
     <None Include="..\..\..\..\CfgComparer\CFG_Comparer\inputs\FlowChart_Drawio.xml" Link="TestData\FlowChart_Drawio.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\..\CfgComparer\CFG_Comparer\inputs\ggt.c" Link="TestData\ggt.c" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\CfgComparer\ImportCFG\validation\FlowChart_Drawio.xsd" Link="TestData\FlowChart_Drawio.xsd" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

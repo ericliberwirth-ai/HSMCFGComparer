@@ -21,6 +21,9 @@ public interface IFileService
 
     bool Exists(string path);
 
+    /// <summary>Writes a file into %TEMP%/HSMCFGComparer and returns its full path.</summary>
+    string WriteTempFile(string fileName, string text);
+
     /// <summary>Returns the full paths of all files in a folder matching one of the patterns, sorted by name.</summary>
     IReadOnlyList<string> GetFiles(string folder, params string[] patterns);
 }

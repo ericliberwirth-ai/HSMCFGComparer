@@ -10,19 +10,20 @@ namespace HSMCFGComparer.Views;
 
 /// <summary>
 /// PAP editor area. The code-behind only translates mouse and keyboard input into
-/// calls on PapEditorViewModel and applies the zoom factor to the drawing area.
+/// calls on PapEditorViewModel and applies zoom and scroll position to the drawing area.
 /// </summary>
 public partial class PapEditorView : UserControl
 {
-    private enum DragMode { None, MoveNode, Connect, Pan }
+    private enum DragMode { None, MoveSelection, Connect, SelectBox, Pan }
+
+    private static readonly Cursor MoveCursor = new(StandardCursorType.SizeAll);
 
     private DragMode _dragMode;
-    private NodeViewModel? _dragNode;
+    private NodeViewModel? _connectSource;
     private Point _dragStart;
     private Point _panStart;
     private Vector _panStartOffset;
-    private double _nodeStartX;
-    private double _nodeStartY;
+    private bool _centerViewPending = true;
     private PapEditorViewModel? _subscribedViewModel;
 
     public PapEditorView()
@@ -36,6 +37,7 @@ public partial class PapEditorView : UserControl
         Scroller.KeyDown += OnScrollerKeyDown;
         Scroller.ScrollChanged += (_, _) => UpdateVisibleCenter();
         Scroller.SizeChanged += (_, _) => UpdateVisibleCenter();
+        Scroller.LayoutUpdated += (_, _) => TryCenterView();
 
         // Enter applies the text, Shift+Enter inserts a line break (handled before the TextBox sees the key).
         TextField.AddHandler(KeyDownEvent, OnTextFieldKeyDown, RoutingStrategies.Tunnel);
@@ -50,13 +52,16 @@ public partial class PapEditorView : UserControl
         if (_subscribedViewModel is not null)
         {
             _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _subscribedViewModel.CenterViewRequested -= OnCenterViewRequested;
         }
         _subscribedViewModel = ViewModel;
         if (_subscribedViewModel is not null)
         {
             _subscribedViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _subscribedViewModel.CenterViewRequested += OnCenterViewRequested;
         }
         ApplyZoom();
+        _centerViewPending = true;
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -74,10 +79,31 @@ public partial class PapEditorView : UserControl
         UpdateVisibleCenter();
     }
 
+    private void OnCenterViewRequested(object? sender, EventArgs e)
+    {
+        // Scrolling is only possible after the next layout pass (canvas size may have changed).
+        _centerViewPending = true;
+        Scroller.InvalidateMeasure();
+    }
+
+    /// <summary>Scrolls so that the view model's home point is in the middle of the visible area.</summary>
+    private void TryCenterView()
+    {
+        if (!_centerViewPending || ViewModel is not { } viewModel || Scroller.Viewport.Width <= 0)
+        {
+            return;
+        }
+        _centerViewPending = false;
+        Scroller.Offset = new Vector(
+            viewModel.HomeX * viewModel.Zoom - Scroller.Viewport.Width / 2,
+            viewModel.HomeY * viewModel.Zoom - Scroller.Viewport.Height / 2);
+        UpdateVisibleCenter();
+    }
+
     /// <summary>Tells the view model which part of the drawing area is visible (for new elements).</summary>
     private void UpdateVisibleCenter()
     {
-        if (ViewModel is not { } viewModel)
+        if (ViewModel is not { } viewModel || Scroller.Viewport.Width <= 0)
         {
             return;
         }
@@ -99,6 +125,7 @@ public partial class PapEditorView : UserControl
             _dragMode = DragMode.Pan;
             _panStart = e.GetPosition(Scroller);
             _panStartOffset = Scroller.Offset;
+            DrawingRoot.Cursor = MoveCursor;
             e.Pointer.Capture(DrawingRoot);
             e.Handled = true;
             return;
@@ -111,6 +138,7 @@ public partial class PapEditorView : UserControl
         // Focus the drawing area so that the Delete key works (this also applies the text field).
         Scroller.Focus();
         Control? source = e.Source as Control;
+        _dragStart = point.Position;
 
         switch (source?.DataContext)
         {
@@ -118,30 +146,30 @@ public partial class PapEditorView : UserControl
                 // Start connecting: drag from an anchor to another element.
                 viewModel.SelectNode(node);
                 _dragMode = DragMode.Connect;
-                _dragNode = node;
+                _connectSource = node;
                 PreviewLine.StartPoint = point.Position;
                 PreviewLine.EndPoint = point.Position;
                 PreviewLine.IsVisible = true;
                 e.Pointer.Capture(DrawingRoot);
                 break;
 
-            case NodeViewModel node:
+            case NodeViewModel node when e.ClickCount == 2:
+                // Double click: edit the text of the element.
                 viewModel.SelectNode(node);
-                if (e.ClickCount == 2)
+                TextField.Focus();
+                TextField.SelectAll();
+                break;
+
+            case NodeViewModel node:
+                // Clicking an element that is part of a multiple selection keeps the selection,
+                // so that all selected elements are moved together.
+                if (!node.IsSelected)
                 {
-                    // Double click: edit the text of the element.
-                    TextField.Focus();
-                    TextField.SelectAll();
+                    viewModel.SelectNode(node);
                 }
-                else
-                {
-                    _dragMode = DragMode.MoveNode;
-                    _dragNode = node;
-                    _dragStart = point.Position;
-                    _nodeStartX = node.X;
-                    _nodeStartY = node.Y;
-                    e.Pointer.Capture(DrawingRoot);
-                }
+                viewModel.BeginMove();
+                _dragMode = DragMode.MoveSelection;
+                e.Pointer.Capture(DrawingRoot);
                 break;
 
             case EdgeViewModel edge:
@@ -149,7 +177,12 @@ public partial class PapEditorView : UserControl
                 break;
 
             default:
+                // Empty area: clear the selection and start a selection box.
                 viewModel.ClearSelection();
+                _dragMode = DragMode.SelectBox;
+                UpdateSelectionBox(point.Position);
+                SelectionBox.IsVisible = true;
+                e.Pointer.Capture(DrawingRoot);
                 break;
         }
         e.Handled = true;
@@ -157,54 +190,67 @@ public partial class PapEditorView : UserControl
 
     private void OnDrawingPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (_dragMode == DragMode.Pan)
-        {
-            // Position relative to the visible area, so it does not change while scrolling.
-            Point current = e.GetPosition(Scroller);
-            Scroller.Offset = _panStartOffset - (current - _panStart);
-            return;
-        }
-        if (ViewModel is not { } viewModel || _dragNode is null)
+        if (ViewModel is not { } viewModel)
         {
             return;
         }
         Point position = e.GetPosition(DrawingRoot);
 
-        if (_dragMode == DragMode.MoveNode)
+        switch (_dragMode)
         {
-            viewModel.MoveNode(_dragNode,
-                _nodeStartX + position.X - _dragStart.X,
-                _nodeStartY + position.Y - _dragStart.Y);
-        }
-        else if (_dragMode == DragMode.Connect)
-        {
-            PreviewLine.EndPoint = position;
+            case DragMode.Pan:
+                // Position relative to the visible area, so it does not change while scrolling.
+                Scroller.Offset = _panStartOffset - (e.GetPosition(Scroller) - _panStart);
+                break;
+            case DragMode.MoveSelection:
+                viewModel.MoveSelectionBy(position.X - _dragStart.X, position.Y - _dragStart.Y);
+                break;
+            case DragMode.Connect:
+                PreviewLine.EndPoint = position;
+                break;
+            case DragMode.SelectBox:
+                UpdateSelectionBox(position);
+                break;
         }
     }
 
     private void OnDrawingPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (ViewModel is { } viewModel && _dragNode is not null)
+        if (ViewModel is { } viewModel)
         {
-            if (_dragMode == DragMode.MoveNode)
+            Point position = e.GetPosition(DrawingRoot);
+            switch (_dragMode)
             {
-                viewModel.CompleteMove(_dragNode, _nodeStartX, _nodeStartY);
-            }
-            else if (_dragMode == DragMode.Connect)
-            {
-                Point position = e.GetPosition(DrawingRoot);
-                NodeViewModel? target = viewModel.FindNodeAt(position.X, position.Y);
-                if (target is not null)
-                {
-                    viewModel.Connect(_dragNode, target);
-                }
+                case DragMode.MoveSelection:
+                    viewModel.CompleteMove();
+                    break;
+                case DragMode.Connect when _connectSource is not null:
+                    NodeViewModel? target = viewModel.FindNodeAt(position.X, position.Y);
+                    if (target is not null)
+                    {
+                        viewModel.Connect(_connectSource, target);
+                    }
+                    break;
+                case DragMode.SelectBox:
+                    viewModel.SelectInRectangle(_dragStart.X, _dragStart.Y, position.X, position.Y);
+                    break;
             }
         }
 
         PreviewLine.IsVisible = false;
+        SelectionBox.IsVisible = false;
+        DrawingRoot.Cursor = null;
         _dragMode = DragMode.None;
-        _dragNode = null;
+        _connectSource = null;
         e.Pointer.Capture(null);
+    }
+
+    private void UpdateSelectionBox(Point position)
+    {
+        Canvas.SetLeft(SelectionBox, Math.Min(_dragStart.X, position.X));
+        Canvas.SetTop(SelectionBox, Math.Min(_dragStart.Y, position.Y));
+        SelectionBox.Width = Math.Abs(position.X - _dragStart.X);
+        SelectionBox.Height = Math.Abs(position.Y - _dragStart.Y);
     }
 
     /// <summary>The mouse wheel zooms (scrolling is done with the right mouse button).</summary>

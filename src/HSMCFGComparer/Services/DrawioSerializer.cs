@@ -119,9 +119,19 @@ public sealed class DrawioSerializer : IDrawioSerializer
             {
                 cell.Add(new XAttribute("target", edge.TargetId));
             }
-            cell.Add(new XElement("mxGeometry",
+            var geometry = new XElement("mxGeometry",
                 new XAttribute("relative", "1"),
-                new XAttribute("as", "geometry")));
+                new XAttribute("as", "geometry"));
+            if (edge.Waypoints.Count > 0)
+            {
+                // Bend points, so that draw.io shows the same route as the editor.
+                geometry.Add(new XElement("Array",
+                    new XAttribute("as", "points"),
+                    edge.Waypoints.Select(point => new XElement("mxPoint",
+                        new XAttribute("x", FormatNumber(point.X)),
+                        new XAttribute("y", FormatNumber(point.Y))))));
+            }
+            cell.Add(geometry);
             root.Add(cell);
         }
 

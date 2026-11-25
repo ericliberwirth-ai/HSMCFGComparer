@@ -67,6 +67,17 @@ public class DrawioSerializerTests
         Assert.Equal("x &lt; y", ValueOf("n3"));
     }
 
+    [Fact]
+    public void T2_Write_WaypointsAreWrittenAsDrawioPoints()
+    {
+        XDocument document = XDocument.Parse(_serializer.Write(CreateChartWithAllKinds()));
+        XElement edge = document.Descendants("mxCell").Single(c => (string?)c.Attribute("id") == "e4");
+
+        var points = edge.Element("mxGeometry")!.Element("Array")!.Elements("mxPoint")
+            .Select(p => ((string?)p.Attribute("x"), (string?)p.Attribute("y")));
+        Assert.Equal(new[] { ("150", "240"), ("150", "130") }, points);
+    }
+
     private FlowChart ReadSample() =>
         _serializer.Read(File.ReadAllText(Path.Combine(TestDataFolder, "FlowChart_Drawio.xml")));
 
@@ -81,7 +92,10 @@ public class DrawioSerializerTests
         chart.Edges.Add(new FlowEdge { Id = "e1", SourceId = "n1", TargetId = "n2" });
         chart.Edges.Add(new FlowEdge { Id = "e2", SourceId = "n2", TargetId = "n3" });
         chart.Edges.Add(new FlowEdge { Id = "e3", SourceId = "n3", TargetId = "n4", Label = "ja" });
-        chart.Edges.Add(new FlowEdge { Id = "e4", SourceId = "n3", TargetId = "n2", Label = "nein" });
+        var detour = new FlowEdge { Id = "e4", SourceId = "n3", TargetId = "n2", Label = "nein" };
+        detour.Waypoints.Add((150, 240));
+        detour.Waypoints.Add((150, 130));
+        chart.Edges.Add(detour);
         chart.Edges.Add(new FlowEdge { Id = "e5", SourceId = "n4", TargetId = "n5" });
         chart.Edges.Add(new FlowEdge { Id = "e6", SourceId = "n5", TargetId = null });
         return chart;

@@ -93,6 +93,13 @@ public partial class EdgeViewModel : ObservableObject
             return;
         }
         Points = RouteIndex == 0 ? StraightRoute(Source, Target) : DetourRoute(Source, Target, RouteIndex);
+
+        // Store the bend points in the model, so that the saved file matches the display.
+        Model.Waypoints.Clear();
+        for (int i = 1; i < Points.Count - 1; i++)
+        {
+            Model.Waypoints.Add(Points[i]);
+        }
     }
 
     /// <summary>Straight line between the centers, cut at the outlines of both shapes.</summary>

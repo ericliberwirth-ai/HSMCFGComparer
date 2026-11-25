@@ -14,6 +14,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IFileService _fileService;
     private readonly IDrawioSerializer _serializer;
     private readonly IDialogService _dialogs;
+    private readonly IAnalysisService _analysis;
 
     /// <summary>Path of the project file, or null for a new, unsaved project.</summary>
     private string? _projectFilePath;
@@ -21,24 +22,44 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>True if a different C file or flow chart was assigned to the project since the last save.</summary>
     private bool _projectChanged;
 
-    public MainWindowViewModel(IFileService fileService, IDrawioSerializer serializer, IDialogService dialogs)
+    public MainWindowViewModel(IFileService fileService, IDrawioSerializer serializer, IDialogService dialogs,
+        IAnalysisService analysis)
     {
         _fileService = fileService;
         _serializer = serializer;
         _dialogs = dialogs;
+        _analysis = analysis;
 
         Explorer = new ExplorerViewModel(fileService);
         CodeEditor = new CodeEditorViewModel();
         PapEditor = new PapEditorViewModel();
+        Result = new ResultViewModel();
 
         Explorer.OpenRequested += async (_, path) => await OpenFileAsync(path);
         CodeEditor.PropertyChanged += OnEditorPropertyChanged;
         PapEditor.PropertyChanged += OnEditorPropertyChanged;
+        PapEditor.ContentChanged += (_, _) => Result.MarkOutdated();
+        Result.NodeSelectionRequested += (_, nodeId) => PapEditor.SelectNodeById(nodeId);
     }
 
     public ExplorerViewModel Explorer { get; }
     public CodeEditorViewModel CodeEditor { get; }
     public PapEditorViewModel PapEditor { get; }
+    public ResultViewModel Result { get; }
+
+    /// <summary>True while a comparison is running (status bar shows a progress bar).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CompareToolTip))]
+    [NotifyCanExecuteChangedFor(nameof(CompareCommand))]
+    private bool _isComparing;
+
+    /// <summary>Tooltip of the compare button; explains why it is disabled.</summary>
+    public string CompareToolTip =>
+        IsComparing ? "Ein Vergleich läuft bereits."
+        : !HasCProgram ? "Bitte zuerst ein C-Programm öffnen oder schreiben."
+        : "PAP mit dem C-Programm vergleichen (F5)";
+
+    private bool HasCProgram => !string.IsNullOrWhiteSpace(CodeEditor.Text);
 
     /// <summary>System status shown on the left of the status bar.</summary>
     [ObservableProperty]
@@ -246,6 +267,79 @@ public partial class MainWindowViewModel : ObservableObject
         UpdateProjectState();
     }
 
+    /// <summary>
+    /// "Vergleich starten" (F5): compares the current flow chart with the current C program (SPEC 6.5).
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanCompare))]
+    private async Task CompareAsync()
+    {
+        PapEditor.CommitText();
+
+        if (PapEditor.FlowChart.Nodes.Count == 0)
+        {
+            PapEditor.ClearMarks();
+            Result.ShowInfo("Der PAP enthält noch keine Elemente.");
+            return;
+        }
+
+        // CfgCompLib cannot handle elements without text (empty label list).
+        var emptyNodeIds = PapEditor.FlowChart.Nodes
+            .Where(n => GraphBuilder.GetExpressions(n).Count == 0)
+            .Select(n => n.Id)
+            .ToHashSet();
+        if (emptyNodeIds.Count > 0)
+        {
+            Result.ShowInfo("Mindestens ein Element hat noch keinen Text. Bitte beschriften Sie alle rot markierten Elemente.");
+            PapEditor.Mark(emptyNodeIds);
+            return;
+        }
+
+        IsComparing = true;
+        StatusText = "Vergleich läuft …";
+        try
+        {
+            // Unsaved changes are compared via a temporary copy of the editor content.
+            string cFilePath = CodeEditor.FilePath is not null && !CodeEditor.IsModified
+                ? CodeEditor.FilePath
+                : _fileService.WriteTempFile(
+                    CodeEditor.FilePath is null ? "unbenannt.c" : Path.GetFileName(CodeEditor.FilePath),
+                    CodeEditor.Text);
+
+            ComparisonResult result = await _analysis.CompareAsync(cFilePath, PapEditor.FlowChart);
+
+            Result.Show(result);
+            if (result.CompiledSuccessfully)
+            {
+                PapEditor.Mark(result.DeviatingNodeIds);
+                StatusText = result.Messages.Count == 0
+                    ? "Kompiliert ✓ | PAP stimmt überein"
+                    : $"Kompiliert ✓ | PAP unvollständig – {result.Messages.Count} Abweichungen";
+            }
+            else
+            {
+                PapEditor.ClearMarks();
+                StatusText = "Kompilierfehler ✗";
+            }
+        }
+        catch (GccNotFoundException)
+        {
+            StatusText = "GCC nicht gefunden ✗";
+            await _dialogs.ShowErrorAsync(
+                "Der C-Compiler GCC wurde nicht gefunden. Bitte installieren Sie GCC und fügen Sie ihn zur PATH-Variable hinzu.");
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Bereit";
+            await _dialogs.ShowErrorAsync("Beim Vergleich ist ein Fehler aufgetreten.\n\n" + ex.Message);
+        }
+        finally
+        {
+            IsComparing = false;
+        }
+    }
+
+    private bool CanCompare() => !IsComparing && HasCProgram;
+
     /// <summary>Area that had the keyboard focus last; undo/redo act on this area (set by the view).</summary>
     public EditorArea ActiveArea { get; set; } = EditorArea.PapEditor;
 
@@ -349,6 +443,12 @@ public partial class MainWindowViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(IsModified));
             OnPropertyChanged(nameof(ProjectTitle));
+            if (sender == CodeEditor)
+            {
+                // The C text may have become empty or non-empty.
+                OnPropertyChanged(nameof(CompareToolTip));
+                CompareCommand.NotifyCanExecuteChanged();
+            }
         }
     }
 }

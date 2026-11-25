@@ -52,6 +52,15 @@ public sealed class FileService : IFileService
 
     public bool Exists(string path) => File.Exists(path);
 
+    public string WriteTempFile(string fileName, string text)
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "HSMCFGComparer");
+        Directory.CreateDirectory(folder);
+        string path = Path.Combine(folder, fileName);
+        WriteText(path, text);
+        return path;
+    }
+
     public IReadOnlyList<string> GetFiles(string folder, params string[] patterns)
     {
         if (!Directory.Exists(folder))

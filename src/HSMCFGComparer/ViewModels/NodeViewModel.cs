@@ -41,6 +41,10 @@ public partial class NodeViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSelected;
 
+    /// <summary>True if the last comparison found this element to be deviating (shown in red).</summary>
+    [ObservableProperty]
+    private bool _isMarked;
+
     // Used by the view to choose the shape (ISO 5807)
     public bool IsStartOrEnd => Kind is NodeKind.Start or NodeKind.End;
     public bool IsProcess => Kind == NodeKind.Process;

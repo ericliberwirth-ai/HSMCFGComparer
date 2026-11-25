@@ -46,12 +46,13 @@ public class UndoStackTests
         double startX = node.X, startY = node.Y;
 
         // While dragging the element moves freely ...
-        editor.MoveNode(node, startX + 13, startY + 4);
-        editor.MoveNode(node, startX + 27, startY + 38);
+        editor.BeginMove();
+        editor.MoveSelectionBy(13, 4);
+        editor.MoveSelectionBy(27, 38);
         Assert.Equal(startX + 27, node.X);
 
         // ... and snaps to the grid when the mouse button is released.
-        editor.CompleteMove(node, startX, startY);
+        editor.CompleteMove();
         Assert.Equal((startX + 30, startY + 40), (node.X, node.Y));
 
         editor.UndoCommand.Execute(null);
@@ -175,8 +176,9 @@ public class UndoStackTests
         PapEditorViewModel editor = CreateEditor();
         NodeViewModel upper = AddNode(editor, NodeKind.Decision);
         NodeViewModel lower = AddNode(editor, NodeKind.End);
-        editor.MoveNode(lower, upper.X, upper.Y + 200);
-        editor.CompleteMove(lower, upper.X, upper.Y);
+        editor.BeginMove();
+        editor.MoveSelectionBy(upper.X - lower.X, upper.Y + 200 - lower.Y);
+        editor.CompleteMove();
 
         editor.Connect(upper, lower);
         editor.Connect(lower, upper);
@@ -189,6 +191,46 @@ public class UndoStackTests
         {
             Assert.True(detour[i].X == detour[i - 1].X || detour[i].Y == detour[i - 1].Y);
         }
+    }
+
+    [Fact]
+    public void SelectionBox_SelectsElementsAndEdgesInside_AndMovesThemTogether()
+    {
+        PapEditorViewModel editor = CreateEditor();
+        NodeViewModel first = AddNode(editor, NodeKind.Start);
+        NodeViewModel second = AddNode(editor, NodeKind.Process);
+        editor.Connect(first, second);
+        double firstX = first.X, secondX = second.X;
+
+        editor.SelectInRectangle(0, 0, 1000, 1000);
+        Assert.Equal(2, editor.SelectedNodes.Count);
+        Assert.Single(editor.SelectedEdges);
+        Assert.False(editor.CanEditText); // text field only for a single object
+
+        editor.BeginMove();
+        editor.MoveSelectionBy(100, 0);
+        editor.CompleteMove();
+        Assert.Equal((firstX + 100, secondX + 100), (first.X, second.X));
+
+        editor.UndoCommand.Execute(null); // one step for the whole group
+        Assert.Equal((firstX, secondX), (first.X, second.X));
+    }
+
+    [Fact]
+    public void DetourWaypoints_AreStoredInModel_ForSaving()
+    {
+        PapEditorViewModel editor = CreateEditor();
+        NodeViewModel upper = AddNode(editor, NodeKind.Decision);
+        NodeViewModel lower = AddNode(editor, NodeKind.End);
+        editor.BeginMove();
+        editor.MoveSelectionBy(0, 200);
+        editor.CompleteMove();
+
+        editor.Connect(upper, lower);
+        editor.Connect(lower, upper);
+
+        Assert.Empty(editor.FlowChart.Edges[0].Waypoints);
+        Assert.Equal(editor.Edges[1].Points.Skip(1).Take(2), editor.FlowChart.Edges[1].Waypoints);
     }
 
     [Fact]

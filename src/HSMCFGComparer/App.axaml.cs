@@ -28,7 +28,9 @@ public partial class App : Application
             var drawioSerializer = new DrawioSerializer();
             var dialogService = new DialogService(mainWindow);
 
-            mainWindow.DataContext = new MainWindowViewModel(fileService, drawioSerializer, dialogService);
+            var comparisonService = new ComparisonService(new GraphBuilder());
+
+            mainWindow.DataContext = new MainWindowViewModel(fileService, drawioSerializer, dialogService, comparisonService);
             desktop.MainWindow = mainWindow;
         }
 

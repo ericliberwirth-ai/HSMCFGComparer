@@ -17,7 +17,7 @@ public partial class PapEditorViewModel : ObservableObject
     private const double MinZoom = 0.25;
     private const double MaxZoom = 3.0;
     private const double ZoomStep = 0.25;
-    private const double MinCanvasSize = 2000;
+    private const double MinCanvasSize = 4000;
     private const double CanvasMargin = 400;
     private const double ArrangeSpacing = 40;
 
@@ -60,19 +60,53 @@ public partial class PapEditorViewModel : ObservableObject
     [ObservableProperty] private double _canvasHeight = MinCanvasSize;
 
     /// <summary>Center of the visible area in canvas coordinates (set by the view, used for new elements).</summary>
-    public double VisibleCenterX { get; set; } = 300;
-    public double VisibleCenterY { get; set; } = 200;
+    public double VisibleCenterX { get; set; } = MinCanvasSize / 2;
+    public double VisibleCenterY { get; set; } = MinCanvasSize / 2;
+
+    /// <summary>
+    /// Canvas point the view should show in its center after a new or loaded flow chart:
+    /// the middle of the sheet for a new one, so that it can be drawn in all directions.
+    /// </summary>
+    public double HomeX { get; private set; } = MinCanvasSize / 2;
+    public double HomeY { get; private set; } = MinCanvasSize / 2;
+
+    /// <summary>Raised when the view should scroll to (HomeX, HomeY).</summary>
+    public event EventHandler? CenterViewRequested;
+
+    /// <summary>Raised whenever the flow chart is changed or replaced (the last comparison result is then outdated).</summary>
+    public event EventHandler? ContentChanged;
 
     /// <summary>Content of the text field below the drawing area.</summary>
     [ObservableProperty]
     private string _editText = "";
 
-    public NodeViewModel? SelectedNode { get; private set; }
-    public EdgeViewModel? SelectedEdge { get; private set; }
-    public bool HasSelection => SelectedNode is not null || SelectedEdge is not null;
+    // Selected elements and connections (several can be selected with a selection box).
+    private readonly List<NodeViewModel> _selectedNodes = new();
+    private readonly List<EdgeViewModel> _selectedEdges = new();
+
+    // Start positions of the selected elements while they are dragged.
+    private readonly List<(NodeViewModel Node, double X, double Y)> _moveStart = new();
+
+    public IReadOnlyList<NodeViewModel> SelectedNodes => _selectedNodes;
+    public IReadOnlyList<EdgeViewModel> SelectedEdges => _selectedEdges;
+
+    /// <summary>The selected element if exactly one element (and nothing else) is selected.</summary>
+    public NodeViewModel? SelectedNode => _selectedNodes.Count == 1 && _selectedEdges.Count == 0 ? _selectedNodes[0] : null;
+
+    /// <summary>The selected connection if exactly one connection (and nothing else) is selected.</summary>
+    public EdgeViewModel? SelectedEdge => _selectedEdges.Count == 1 && _selectedNodes.Count == 0 ? _selectedEdges[0] : null;
+
+    public bool HasSelection => _selectedNodes.Count > 0 || _selectedEdges.Count > 0;
+
+    /// <summary>The text field can only be used when exactly one object is selected.</summary>
+    public bool CanEditText => SelectedNode is not null || SelectedEdge is not null;
 
     /// <summary>Starts with an empty, unsaved flow chart.</summary>
-    public void New() => SetContent(null, new FlowChart());
+    public void New()
+    {
+        SetContent(null, new FlowChart());
+        RequestCenterView(MinCanvasSize / 2, MinCanvasSize / 2);
+    }
 
     /// <summary>
     /// Shows a loaded flow chart. If elements have negative coordinates, all elements are arranged
@@ -88,6 +122,18 @@ public partial class PapEditorViewModel : ObservableObject
 
         SetContent(path, flowChart);
         IsModified = hasNegativeCoordinates; // the positions differ from the file
+
+        // Show the middle of the loaded diagram.
+        if (flowChart.Nodes.Count > 0)
+        {
+            RequestCenterView(
+                (flowChart.Nodes.Min(n => n.X) + flowChart.Nodes.Max(n => n.X + n.Width)) / 2,
+                (flowChart.Nodes.Min(n => n.Y) + flowChart.Nodes.Max(n => n.Y + n.Height)) / 2);
+        }
+        else
+        {
+            RequestCenterView(MinCanvasSize / 2, MinCanvasSize / 2);
+        }
         return hasNegativeCoordinates;
     }
 
@@ -135,7 +181,8 @@ public partial class PapEditorViewModel : ObservableObject
     private void DeleteSelection()
     {
         if (!HasSelection) return;
-        _undoStack.Execute(new UndoRedo.DeleteSelectionCommand(this, SelectedNode, SelectedEdge));
+        CommitText();
+        _undoStack.Execute(new UndoRedo.DeleteSelectionCommand(this, _selectedNodes.ToList(), _selectedEdges.ToList()));
     }
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
@@ -161,31 +208,65 @@ public partial class PapEditorViewModel : ObservableObject
 
     // ---------- Methods called by the view (mouse and keyboard interaction) ----------
 
-    public void SelectNode(NodeViewModel node) => SetSelection(node, null);
-    public void SelectEdge(EdgeViewModel edge) => SetSelection(null, edge);
-    public void ClearSelection() => SetSelection(null, null);
+    public void SelectNode(NodeViewModel node) => SetSelection([node], []);
+    public void SelectEdge(EdgeViewModel edge) => SetSelection([], [edge]);
+    public void ClearSelection() => SetSelection([], []);
 
-    /// <summary>Moves an element freely while it is dragged (no snapping yet).</summary>
-    public void MoveNode(NodeViewModel node, double x, double y)
+    /// <summary>
+    /// Selects all elements and connections that lie completely inside the rectangle
+    /// (selection box drawn with the left mouse button).
+    /// </summary>
+    public void SelectInRectangle(double x1, double y1, double x2, double y2)
     {
-        node.X = Math.Max(0, x);
-        node.Y = Math.Max(0, y);
+        double left = Math.Min(x1, x2), right = Math.Max(x1, x2);
+        double top = Math.Min(y1, y2), bottom = Math.Max(y1, y2);
+        bool Inside(double x, double y) => x >= left && x <= right && y >= top && y <= bottom;
+
+        SetSelection(
+            Nodes.Where(n => Inside(n.X, n.Y) && Inside(n.X + n.Width, n.Y + n.Height)).ToList(),
+            Edges.Where(e => e.IsDrawable && e.Points.All(p => Inside(p.X, p.Y))).ToList());
+    }
+
+    /// <summary>Remembers the start positions of all selected elements before dragging.</summary>
+    public void BeginMove()
+    {
+        _moveStart.Clear();
+        _moveStart.AddRange(_selectedNodes.Select(n => (n, n.X, n.Y)));
+    }
+
+    /// <summary>Moves all selected elements freely by the given distance while dragging (no snapping yet).</summary>
+    public void MoveSelectionBy(double dx, double dy)
+    {
+        if (_moveStart.Count == 0) return;
+        // Keep all elements inside the drawing area.
+        dx = Math.Max(dx, -_moveStart.Min(m => m.X));
+        dy = Math.Max(dy, -_moveStart.Min(m => m.Y));
+        foreach ((NodeViewModel node, double x, double y) in _moveStart)
+        {
+            node.X = x + dx;
+            node.Y = y + dy;
+        }
     }
 
     /// <summary>
-    /// Called when the mouse button is released: the element snaps to the grid and the
+    /// Called when the mouse button is released: the elements snap to the grid and the
     /// whole drag operation becomes one undo step.
     /// </summary>
-    public void CompleteMove(NodeViewModel node, double startX, double startY)
+    public void CompleteMove()
     {
-        double newX = Math.Max(0, Snap(node.X));
-        double newY = Math.Max(0, Snap(node.Y));
-        if (newX == startX && newY == startY)
+        var moves = _moveStart
+            .Select(m => (Node: m.Node, OldX: m.X, OldY: m.Y,
+                          NewX: Math.Max(0, Snap(m.Node.X)), NewY: Math.Max(0, Snap(m.Node.Y))))
+            .ToList();
+        _moveStart.Clear();
+
+        if (moves.All(m => m.NewX == m.OldX && m.NewY == m.OldY))
         {
-            SetNodePosition(node, startX, startY, markModified: false);
+            // Not moved (e.g. a simple click): restore the exact start position.
+            foreach (var m in moves) SetNodePosition(m.Node, m.OldX, m.OldY, markModified: false);
             return;
         }
-        _undoStack.Execute(new UndoRedo.MoveNodeCommand(this, node, startX, startY, newX, newY));
+        _undoStack.Execute(new UndoRedo.MoveNodeCommand(this, moves));
     }
 
     /// <summary>Creates a directed connection from source to target and selects it.</summary>
@@ -228,6 +309,33 @@ public partial class PapEditorViewModel : ObservableObject
         _undoStack.Execute(new UndoRedo.ChangeTextCommand(this, SelectedNode, SelectedEdge, oldText, text));
     }
 
+    /// <summary>Marks the deviating elements of a comparison in red (SPEC 6.2).</summary>
+    public void Mark(IReadOnlySet<string> nodeIds)
+    {
+        foreach (NodeViewModel node in Nodes)
+        {
+            node.IsMarked = nodeIds.Contains(node.Id);
+        }
+    }
+
+    public void ClearMarks()
+    {
+        foreach (NodeViewModel node in Nodes)
+        {
+            node.IsMarked = false;
+        }
+    }
+
+    /// <summary>Selects the element with the given draw.io id (e.g. when a result message is clicked).</summary>
+    public void SelectNodeById(string nodeId)
+    {
+        NodeViewModel? node = Nodes.FirstOrDefault(n => n.Id == nodeId);
+        if (node is not null)
+        {
+            SelectNode(node);
+        }
+    }
+
     // ---------- Operations used by the undoable commands ----------
 
     internal void InsertNode(NodeViewModel node, int index)
@@ -240,7 +348,7 @@ public partial class PapEditorViewModel : ObservableObject
     /// <summary>Removes an element and returns its former position in the list.</summary>
     internal int RemoveNode(NodeViewModel node)
     {
-        if (SelectedNode == node) ResetSelection();
+        RemoveFromSelection(node, null);
         int index = Nodes.IndexOf(node);
         Nodes.RemoveAt(index);
         FlowChart.Nodes.RemoveAt(index);
@@ -260,7 +368,7 @@ public partial class PapEditorViewModel : ObservableObject
     /// <summary>Removes a connection and returns its former position in the list.</summary>
     internal int RemoveEdge(EdgeViewModel edge)
     {
-        if (SelectedEdge == edge) ResetSelection();
+        RemoveFromSelection(null, edge);
         edge.Detach();
         int index = Edges.IndexOf(edge);
         Edges.RemoveAt(index);
@@ -291,16 +399,16 @@ public partial class PapEditorViewModel : ObservableObject
 
     // ---------- Helpers ----------
 
-    private void SetSelection(NodeViewModel? node, EdgeViewModel? edge)
+    private void SetSelection(IReadOnlyList<NodeViewModel> nodes, IReadOnlyList<EdgeViewModel> edges)
     {
         // A pending change in the text field belongs to the previous selection.
         CommitText();
         ResetSelection();
 
-        SelectedNode = node;
-        SelectedEdge = node is null ? edge : null;
-        if (SelectedNode is not null) SelectedNode.IsSelected = true;
-        if (SelectedEdge is not null) SelectedEdge.IsSelected = true;
+        _selectedNodes.AddRange(nodes);
+        _selectedEdges.AddRange(edges);
+        foreach (NodeViewModel node in _selectedNodes) node.IsSelected = true;
+        foreach (EdgeViewModel edge in _selectedEdges) edge.IsSelected = true;
         EditText = SelectedNode?.Text ?? SelectedEdge?.Label ?? "";
         NotifySelectionChanged();
     }
@@ -308,11 +416,22 @@ public partial class PapEditorViewModel : ObservableObject
     /// <summary>Clears the selection without applying the text field.</summary>
     private void ResetSelection()
     {
-        if (SelectedNode is not null) SelectedNode.IsSelected = false;
-        if (SelectedEdge is not null) SelectedEdge.IsSelected = false;
-        SelectedNode = null;
-        SelectedEdge = null;
+        foreach (NodeViewModel node in _selectedNodes) node.IsSelected = false;
+        foreach (EdgeViewModel edge in _selectedEdges) edge.IsSelected = false;
+        _selectedNodes.Clear();
+        _selectedEdges.Clear();
         EditText = "";
+        NotifySelectionChanged();
+    }
+
+    /// <summary>Removes a deleted object from the selection (without applying the text field).</summary>
+    private void RemoveFromSelection(NodeViewModel? node, EdgeViewModel? edge)
+    {
+        bool removed = (node is not null && _selectedNodes.Remove(node)) | (edge is not null && _selectedEdges.Remove(edge));
+        if (!removed) return;
+        if (node is not null) node.IsSelected = false;
+        if (edge is not null) edge.IsSelected = false;
+        EditText = SelectedNode?.Text ?? SelectedEdge?.Label ?? "";
         NotifySelectionChanged();
     }
 
@@ -321,7 +440,15 @@ public partial class PapEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedNode));
         OnPropertyChanged(nameof(SelectedEdge));
         OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(CanEditText));
         DeleteSelectionCommand.NotifyCanExecuteChanged();
+    }
+
+    private void RequestCenterView(double x, double y)
+    {
+        HomeX = x;
+        HomeY = y;
+        CenterViewRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void SetContent(string? path, FlowChart flowChart)
@@ -360,12 +487,16 @@ public partial class PapEditorViewModel : ObservableObject
         UpdateCanvasSize();
         OnPropertyChanged(nameof(FlowChart));
         OnPropertyChanged(nameof(HeaderText));
+        ContentChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void AfterChange()
     {
         IsModified = true;
         UpdateCanvasSize();
+        // Every change makes the last comparison invalid: remove all marks.
+        ClearMarks();
+        ContentChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
