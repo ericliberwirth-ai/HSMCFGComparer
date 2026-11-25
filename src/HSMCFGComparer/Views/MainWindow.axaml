@@ -14,6 +14,12 @@
         <KeyBinding Gesture="Ctrl+N" Command="{Binding NewProjectCommand}" />
         <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenProjectCommand}" />
         <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveProjectCommand}" />
+        <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding PapEditor.ZoomInCommand}" />
+        <KeyBinding Gesture="Ctrl+Add" Command="{Binding PapEditor.ZoomInCommand}" />
+        <KeyBinding Gesture="Ctrl+OemMinus" Command="{Binding PapEditor.ZoomOutCommand}" />
+        <KeyBinding Gesture="Ctrl+Subtract" Command="{Binding PapEditor.ZoomOutCommand}" />
+        <KeyBinding Gesture="Ctrl+D0" Command="{Binding PapEditor.ResetZoomCommand}" />
+        <KeyBinding Gesture="Ctrl+NumPad0" Command="{Binding PapEditor.ResetZoomCommand}" />
     </Window.KeyBindings>
 
     <Window.Styles>
@@ -54,8 +60,19 @@
                     <Separator />
                     <MenuItem Header="Beenden" Click="OnExitClick" />
                 </MenuItem>
-                <MenuItem Header="_Bearbeiten" />
-                <MenuItem Header="_Ansicht" />
+                <MenuItem Header="_Bearbeiten">
+                    <!-- Undo/redo follow in phase 4 -->
+                    <MenuItem Header="Auswahl löschen" Command="{Binding PapEditor.DeleteSelectionCommand}"
+                              InputGesture="Delete" />
+                </MenuItem>
+                <MenuItem Header="_Ansicht">
+                    <MenuItem Header="Vergrößern" Command="{Binding PapEditor.ZoomInCommand}"
+                              InputGesture="Ctrl+OemPlus" />
+                    <MenuItem Header="Verkleinern" Command="{Binding PapEditor.ZoomOutCommand}"
+                              InputGesture="Ctrl+OemMinus" />
+                    <MenuItem Header="Zoom zurücksetzen" Command="{Binding PapEditor.ResetZoomCommand}"
+                              InputGesture="Ctrl+D0" />
+                </MenuItem>
                 <MenuItem Header="_Hilfe" />
                 <MenuItem Header="_Parameter" />
             </Menu>
@@ -103,11 +120,7 @@
 
             <!-- (4) PAP editor -->
             <Border Grid.Column="2" Classes="area">
-                <!-- Drawing area follows in phase 3 (PapEditorView) -->
-                <StackPanel>
-                    <TextBlock Classes="areaTitle" Text="{Binding PapEditor.HeaderText}" />
-                    <TextBlock Classes="hint" Text="{Binding PapEditor.SummaryText}" />
-                </StackPanel>
+                <views:PapEditorView DataContext="{Binding PapEditor}" />
             </Border>
         </Grid>
 

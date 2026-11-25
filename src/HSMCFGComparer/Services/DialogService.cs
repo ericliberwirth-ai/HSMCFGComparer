@@ -53,6 +53,17 @@ public sealed class DialogService : IDialogService
         return pressed == 0;
     }
 
+    public async Task<SaveChangesChoice> AskSaveChangesAsync(string message)
+    {
+        int? pressed = await ShowMessageAsync("Änderungen speichern?", message, "Ja", "Nein", "Abbrechen");
+        return pressed switch
+        {
+            0 => SaveChangesChoice.Save,
+            1 => SaveChangesChoice.Discard,
+            _ => SaveChangesChoice.Cancel // also when the window is closed
+        };
+    }
+
     /// <summary>
     /// Shows a simple modal message window. Returns the index of the pressed button,
     /// or null if the window was closed without pressing a button.

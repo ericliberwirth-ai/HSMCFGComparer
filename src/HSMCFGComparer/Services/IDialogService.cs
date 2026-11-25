@@ -16,4 +16,17 @@ public interface IDialogService
 
     /// <summary>Shows a yes/no question. Returns true for "Ja".</summary>
     Task<bool> ConfirmAsync(string title, string message);
+
+    /// <summary>Asks whether unsaved changes should be saved ("Ja / Nein / Abbrechen").</summary>
+    Task<SaveChangesChoice> AskSaveChangesAsync(string message);
+}
+
+/// <summary>
+/// Answer of the "Änderungen speichern?" dialog.
+/// </summary>
+public enum SaveChangesChoice
+{
+    Save,
+    Discard,
+    Cancel
 }

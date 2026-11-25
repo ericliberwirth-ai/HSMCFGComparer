@@ -1,0 +1,178 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:HSMCFGComparer.ViewModels"
+             xmlns:m="using:HSMCFGComparer.Models"
+             xmlns:views="using:HSMCFGComparer.Views"
+             x:Class="HSMCFGComparer.Views.PapEditorView"
+             x:DataType="vm:PapEditorViewModel">
+
+    <UserControl.Styles>
+        <!-- Small symbols in the palette buttons -->
+        <Style Selector=":is(Shape).icon">
+            <Setter Property="Fill" Value="White" />
+            <Setter Property="Stroke" Value="Black" />
+            <Setter Property="StrokeThickness" Value="1.2" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- Shapes of the flow chart elements (ISO 5807) -->
+        <Style Selector=":is(Shape).shape">
+            <Setter Property="Fill" Value="White" />
+            <Setter Property="Stroke" Value="#333333" />
+            <Setter Property="StrokeThickness" Value="1.5" />
+        </Style>
+        <Style Selector="Grid.node.selected :is(Shape).shape">
+            <Setter Property="Stroke" Value="#1E88E5" />
+            <Setter Property="StrokeThickness" Value="2.5" />
+        </Style>
+
+        <!-- Four anchors per element, visible when the mouse is over the element -->
+        <Style Selector="Ellipse.anchor">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Height" Value="10" />
+            <Setter Property="Fill" Value="#1E88E5" />
+            <Setter Property="Stroke" Value="White" />
+            <Setter Property="StrokeThickness" Value="1" />
+            <Setter Property="Cursor" Value="Cross" />
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Grid.node:pointerover Ellipse.anchor">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+    </UserControl.Styles>
+
+    <DockPanel>
+        <!-- Header with file name -->
+        <TextBlock DockPanel.Dock="Top" Text="{Binding HeaderText}" Margin="10,8,10,4" />
+
+        <!-- Palette -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="8,0,8,4">
+            <Button Command="{Binding AddNodeCommand}" CommandParameter="{x:Static m:NodeKind.Start}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Start" VerticalAlignment="Center" />
+                    <Ellipse Classes="icon" />
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding AddNodeCommand}" CommandParameter="{x:Static m:NodeKind.Process}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Anweisung" VerticalAlignment="Center" />
+                    <Rectangle Classes="icon" />
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding AddNodeCommand}" CommandParameter="{x:Static m:NodeKind.Decision}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Verzweigung" VerticalAlignment="Center" />
+                    <Path Classes="icon" Stretch="Fill" Data="M 0.5,0 L 1,0.5 L 0.5,1 L 0,0.5 Z" />
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding AddNodeCommand}" CommandParameter="{x:Static m:NodeKind.InputOutput}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Ein-/Ausgabe" VerticalAlignment="Center" />
+                    <Path Classes="icon" Stretch="Fill" Data="M 0.25,0 L 1,0 L 0.75,1 L 0,1 Z" />
+                </StackPanel>
+            </Button>
+            <Button Command="{Binding AddNodeCommand}" CommandParameter="{x:Static m:NodeKind.End}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Ende" VerticalAlignment="Center" />
+                    <Ellipse Classes="icon" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+
+        <!-- Toolbar (undo/redo follow in phase 4) -->
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="8,0,8,6">
+            <Button Content="↶" IsEnabled="False" ToolTip.Tip="Rückgängig (Strg+Z)" />
+            <Button Content="↷" IsEnabled="False" ToolTip.Tip="Wiederherstellen (Strg+Y)" />
+            <Button Content="+" Command="{Binding ZoomInCommand}" ToolTip.Tip="Vergrößern (Strg+Plus)" />
+            <Button Content="−" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Verkleinern (Strg+Minus)" />
+            <TextBlock Text="{Binding ZoomText}" VerticalAlignment="Center" Margin="6,0" />
+        </StackPanel>
+
+        <!-- Text field for the selected element or connection -->
+        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*" Margin="8,6">
+            <TextBlock Grid.Column="0" Text="Text" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBox Grid.Column="1" x:Name="TextField"
+                     Text="{Binding EditText}"
+                     IsEnabled="{Binding HasSelection}"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     MaxHeight="90" />
+        </Grid>
+
+        <!-- Drawing area -->
+        <ScrollViewer x:Name="Scroller" Focusable="True"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      Background="#F0F0F0">
+            <LayoutTransformControl x:Name="ZoomHost">
+                <Panel x:Name="DrawingRoot" Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}">
+
+                    <views:GridBackground />
+
+                    <!-- Connections -->
+                    <ItemsControl ItemsSource="{Binding Edges}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Grid />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EdgeViewModel">
+                                <views:EdgeShape X1="{Binding X1}" Y1="{Binding Y1}"
+                                                 X2="{Binding X2}" Y2="{Binding Y2}"
+                                                 Label="{Binding Label}"
+                                                 IsSelected="{Binding IsSelected}"
+                                                 IsVisible="{Binding IsDrawable}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Elements -->
+                    <ItemsControl ItemsSource="{Binding Nodes}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.Styles>
+                            <Style Selector="ContentPresenter" x:DataType="vm:NodeViewModel">
+                                <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                            </Style>
+                        </ItemsControl.Styles>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NodeViewModel">
+                                <Grid Classes="node" Classes.selected="{Binding IsSelected}"
+                                      Width="{Binding Width}" Height="{Binding Height}"
+                                      Background="Transparent" Cursor="SizeAll">
+                                    <Ellipse Classes="shape" IsVisible="{Binding IsStartOrEnd}" />
+                                    <Rectangle Classes="shape" IsVisible="{Binding IsProcess}" />
+                                    <Path Classes="shape" IsVisible="{Binding IsDecision}"
+                                          Stretch="Fill" Data="M 0.5,0 L 1,0.5 L 0.5,1 L 0,0.5 Z" />
+                                    <Path Classes="shape" IsVisible="{Binding IsInputOutput}"
+                                          Stretch="Fill" Data="M 0.15,0 L 1,0 L 0.85,1 L 0,1 Z" />
+                                    <TextBlock Text="{Binding Text}"
+                                               TextWrapping="Wrap" TextAlignment="Center"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Margin="10,4" FontSize="13" />
+                                    <Ellipse Classes="anchor" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-5,0,0" />
+                                    <Ellipse Classes="anchor" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,-5,0" />
+                                    <Ellipse Classes="anchor" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,-5" />
+                                    <Ellipse Classes="anchor" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-5,0,0,0" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Preview line while connecting two elements -->
+                    <Canvas IsHitTestVisible="False">
+                        <Line x:Name="PreviewLine" IsVisible="False"
+                              Stroke="#1E88E5" StrokeThickness="1.5" StrokeDashArray="4,2" />
+                    </Canvas>
+                </Panel>
+            </LayoutTransformControl>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

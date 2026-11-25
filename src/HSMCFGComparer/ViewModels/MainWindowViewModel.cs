@@ -51,8 +51,13 @@ public partial class MainWindowViewModel : ObservableObject
         "Projekt: " + (_projectFilePath is null ? "unbenannt" : Path.GetFileName(_projectFilePath)) + (IsModified ? "*" : "");
 
     [RelayCommand]
-    private void NewProject()
+    private async Task NewProjectAsync()
     {
+        if (!await ConfirmDiscardChangesAsync())
+        {
+            return;
+        }
+
         _projectFilePath = null;
         _projectChanged = false;
         CodeEditor.New();
@@ -63,6 +68,11 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenProjectAsync()
     {
+        if (!await ConfirmDiscardChangesAsync())
+        {
+            return;
+        }
+
         string? path = await _dialogs.OpenFileAsync("Projekt öffnen", "Projektdateien", "*.proj");
         if (path is null)
         {
@@ -147,6 +157,12 @@ public partial class MainWindowViewModel : ObservableObject
             return; // already open
         }
 
+        bool replacedFileIsModified = isCFile ? CodeEditor.IsModified : PapEditor.IsModified;
+        if (replacedFileIsModified && !await ConfirmDiscardChangesAsync())
+        {
+            return;
+        }
+
         try
         {
             if (isCFile)
@@ -218,6 +234,32 @@ public partial class MainWindowViewModel : ObservableObject
         _projectFilePath = projectPath;
         _projectChanged = false;
         UpdateProjectState();
+    }
+
+    /// <summary>
+    /// Asks the user what to do with unsaved changes before they would be lost
+    /// (new project, open project, open another file, close window).
+    /// Returns true if the action may continue.
+    /// </summary>
+    public async Task<bool> ConfirmDiscardChangesAsync()
+    {
+        if (!IsModified)
+        {
+            return true;
+        }
+
+        SaveChangesChoice choice = await _dialogs.AskSaveChangesAsync(
+            "Das Projekt enthält ungespeicherte Änderungen. Möchten Sie die Änderungen speichern?");
+        switch (choice)
+        {
+            case SaveChangesChoice.Save:
+                await SaveProjectAsync();
+                return !IsModified; // false if saving was cancelled or failed
+            case SaveChangesChoice.Discard:
+                return true;
+            default:
+                return false;
+        }
     }
 
     private async Task<bool> ConfirmOverwriteAsync(string path)
