@@ -12,7 +12,7 @@ namespace HSMCFGComparer.ViewModels;
 public partial class MainWindowViewModel : ObservableObject
 {
     private readonly IFileService _fileService;
-    private readonly IDrawioSerializer _serializer;
+    private readonly IDrawioSerializer _serializer; 
     private readonly IDialogService _dialogs;
     private readonly IAnalysisService _analysis;
     private readonly ISettingsService _settings;
