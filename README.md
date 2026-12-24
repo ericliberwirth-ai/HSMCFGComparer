@@ -119,3 +119,6 @@ Die xUnit-Tests decken unter anderem das draw.io-Format, Undo/Redo, die Graphumw
 Eric Lieberwirth, Hochschule Merseburg, 2026. Die Implementierung entstand mit KI-Unterstützung (Claude).
 
 Der Vergleich basiert auf: Sören Taube, *Automatischer Abgleich und Bewertung von Programmablaufplänen*, Hochschule Merseburg, 2025, [DOI 10.25673/118224](https://dx.doi.org/10.25673/118224). Der CFGComparer steht unter der [GPL-3.0](https://github.com/HOME-programming-pub/CfgComparer/blob/main/LICENSE).
+## Lizenz
+
+Copyright (C) 2026 Eric Lieberwirth. Dieses Projekt steht unter der [GPL-3.0](LICENSE).
